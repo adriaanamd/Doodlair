@@ -1,5 +1,4 @@
-import '../setupUi.js';
-import React from 'react';
+import '../../setupUi.js';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PREFERENCES } from '../../../src/shared/index.js';

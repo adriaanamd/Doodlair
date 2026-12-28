@@ -1,9 +1,8 @@
-import '../setupUi.js';
-import React from 'react';
+import '../../setupUi.js';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createWebFallbackBridge } from '../../../src/shared/contracts/webFallbackBridge.js';
-import { App } from '../../../src/ui/App.js';
+import { App } from '../../../src/app/App.js';
 
 describe('App integration & accessibility (AT-11)', () => {
   it('launches with camera disabled, supports keyboard tool shortcuts, and switches themes', async () => {
