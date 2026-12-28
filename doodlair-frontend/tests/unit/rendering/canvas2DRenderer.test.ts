@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createNewDocument } from '../../../src/domain/index.js';
 import { Canvas2DRenderer } from '../../../src/rendering/canvas2DRenderer.js';
