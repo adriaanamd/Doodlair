@@ -1,0 +1,48 @@
+name: PR Validation
+
+on:
+  pull_request:
+    branches: [main, master]
+  push:
+    branches: [main, master]
+
+jobs:
+  validate:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Sync local MediaPipe assets
+        run: npm run assets:sync
+
+      - name: Static checks (typecheck, lint, formatting, boundaries)
+        run: |
+          npm run typecheck
+          npm run lint
+          npm run check:boundaries
+
+      - name: Unit & integration tests with coverage
+        run: npm run test:coverage
+
+      - name: Production build & offline verification
+        run: |
+          npm run build
+          npm run check:offline
+
+      - name: Install Playwright Chromium
+        run: npx playwright install chromium
+
+      - name: Run Playwright Web E2E
+        run: npm run test:e2e
+
+      - name: Run Playwright Electron Desktop E2E
+        run: npm run test:e2e:electron
