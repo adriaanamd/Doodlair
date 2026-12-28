@@ -13,25 +13,33 @@ describe('gesture FingerBoardStateMachine', () => {
     const token = fsm.enable();
     fsm.markReady();
 
-    // 1 finger held for >= 80ms begins brush stroke
+    // 1 finger held for >= 45ms begins brush stroke
     fsm.processFrame(buildPostureFrame(100, token, [{ posture: 'one-finger', pointerX: 0.4, pointerY: 0.4 }]));
     const drawRes = fsm.processFrame(
-      buildPostureFrame(200, token, [{ posture: 'one-finger', pointerX: 0.45, pointerY: 0.45 }]),
+      buildPostureFrame(160, token, [{ posture: 'one-finger', pointerX: 0.45, pointerY: 0.45 }]),
     );
     expect(drawRes.airSubMode).toBe('draw');
     expect(drawRes.events.some((e) => e.type === 'stroke-begin' && e.toolOverride === 'brush')).toBe(
       true,
     );
 
+    // 1-frame transient motion-blur drop (empty frame <= 180ms) must NOT cut off active stroke
+    const blurDrop = fsm.processFrame(buildPostureFrame(200, token, []));
+    expect(blurDrop.events.some((e) => e.type === 'stroke-end')).toBe(false);
+    const resumed = fsm.processFrame(
+      buildPostureFrame(230, token, [{ posture: 'one-finger', pointerX: 0.48, pointerY: 0.47 }]),
+    );
+    expect(resumed.events.some((e) => e.type === 'stroke-move')).toBe(true);
+
     // Switch to 2 fingers -> ends brush stroke cleanly and enters SELECT submode
     const selectRes = fsm.processFrame(
-      buildPostureFrame(230, token, [{ posture: 'two-fingers', pointerX: 0.5, pointerY: 0.2 }]),
+      buildPostureFrame(260, token, [{ posture: 'two-fingers', pointerX: 0.5, pointerY: 0.2 }]),
     );
     expect(selectRes.airSubMode).toBe('select');
     expect(selectRes.events.some((e) => e.type === 'stroke-end')).toBe(true);
 
-    // Switch to Open Palm held for >= 80ms -> begins ERASE stroke
-    fsm.processFrame(buildPostureFrame(260, token, [{ posture: 'open-palm', pointerX: 0.5, pointerY: 0.5 }]));
+    // Switch to Open Palm held for >= 45ms -> begins ERASE stroke
+    fsm.processFrame(buildPostureFrame(290, token, [{ posture: 'open-palm', pointerX: 0.5, pointerY: 0.5 }]));
     const eraseRes = fsm.processFrame(
       buildPostureFrame(360, token, [{ posture: 'open-palm', pointerX: 0.52, pointerY: 0.52 }]),
     );
@@ -40,9 +48,10 @@ describe('gesture FingerBoardStateMachine', () => {
       eraseRes.events.some((e) => e.type === 'stroke-begin' && e.toolOverride === 'eraser'),
     ).toBe(true);
 
-    // Fist / neutral lifts eraser stroke
+    // Sustained fist / neutral (>= 100ms) lifts eraser stroke
+    fsm.processFrame(buildPostureFrame(390, token, [{ posture: 'neutral', pointerX: 0.52, pointerY: 0.52 }]));
     const neutralRes = fsm.processFrame(
-      buildPostureFrame(390, token, [{ posture: 'neutral', pointerX: 0.52, pointerY: 0.52 }]),
+      buildPostureFrame(510, token, [{ posture: 'neutral', pointerX: 0.52, pointerY: 0.52 }]),
     );
     expect(neutralRes.airSubMode).toBe('neutral');
     expect(neutralRes.events.some((e) => e.type === 'stroke-end')).toBe(true);

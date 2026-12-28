@@ -16,8 +16,9 @@ test.describe('Camera-as-Canvas Finger-Count Gesture Workflow', () => {
       (frames) => window.__DOODLAIR_TEST_API__?.replayFrames(frames),
       [
         buildPostureFrame(100, token, [{ posture: 'one-finger', pointerX: 0.4, pointerY: 0.4 }]),
-        buildPostureFrame(200, token, [{ posture: 'one-finger', pointerX: 0.5, pointerY: 0.5 }]),
-        buildPostureFrame(250, token, [{ posture: 'neutral' }]),
+        buildPostureFrame(180, token, [{ posture: 'one-finger', pointerX: 0.5, pointerY: 0.5 }]),
+        buildPostureFrame(220, token, [{ posture: 'neutral' }]),
+        buildPostureFrame(340, token, [{ posture: 'neutral' }]),
       ],
     );
 
@@ -30,7 +31,7 @@ test.describe('Camera-as-Canvas Finger-Count Gesture Workflow', () => {
     // 2. 2-finger SELECT mode opens AirSelectDock
     await page.evaluate(
       (frames) => window.__DOODLAIR_TEST_API__?.replayFrames(frames),
-      [buildPostureFrame(280, token, [{ posture: 'two-fingers', pointerX: 0.5, pointerY: 0.2 }])],
+      [buildPostureFrame(380, token, [{ posture: 'two-fingers', pointerX: 0.5, pointerY: 0.2 }])],
     );
     await expect(page.getByTestId('air-select-dock')).toBeVisible();
 
@@ -38,9 +39,10 @@ test.describe('Camera-as-Canvas Finger-Count Gesture Workflow', () => {
     await page.evaluate(
       (frames) => window.__DOODLAIR_TEST_API__?.replayFrames(frames),
       [
-        buildPostureFrame(320, token, [{ posture: 'open-palm', pointerX: 0.45, pointerY: 0.45 }]),
-        buildPostureFrame(420, token, [{ posture: 'open-palm', pointerX: 0.52, pointerY: 0.52 }]),
-        buildPostureFrame(460, token, [{ posture: 'neutral' }]),
+        buildPostureFrame(420, token, [{ posture: 'open-palm', pointerX: 0.45, pointerY: 0.45 }]),
+        buildPostureFrame(500, token, [{ posture: 'open-palm', pointerX: 0.52, pointerY: 0.52 }]),
+        buildPostureFrame(540, token, [{ posture: 'neutral' }]),
+        buildPostureFrame(660, token, [{ posture: 'neutral' }]),
       ],
     );
 
@@ -54,15 +56,15 @@ test.describe('Camera-as-Canvas Finger-Count Gesture Workflow', () => {
     await page.evaluate(
       (frames) => window.__DOODLAIR_TEST_API__?.replayFrames(frames),
       [
-        buildPostureFrame(500, token, [
+        buildPostureFrame(700, token, [
           { posture: 'three-fingers', handedness: 'Left', pointerX: 0.3 },
           { posture: 'three-fingers', handedness: 'Right', pointerX: 0.7 },
         ]),
-        buildPostureFrame(750, token, [
+        buildPostureFrame(950, token, [
           { posture: 'three-fingers', handedness: 'Left', pointerX: 0.3 },
           { posture: 'three-fingers', handedness: 'Right', pointerX: 0.7 },
         ]),
-        buildPostureFrame(1000, token, [
+        buildPostureFrame(1200, token, [
           { posture: 'three-fingers', handedness: 'Left', pointerX: 0.3 },
           { posture: 'three-fingers', handedness: 'Right', pointerX: 0.7 },
         ]),

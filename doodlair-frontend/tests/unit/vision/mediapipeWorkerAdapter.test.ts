@@ -26,7 +26,7 @@ class MockWorker {
       queueMicrotask(() =>
         this.emit('message', {
           type: 'result',
-          inferenceMs: 42, // > 30ms triggers adaptive throttling
+          inferenceMs: 58, // > 50ms triggers adaptive throttling
           frame: {
             timestampMs: m.timestampMs ?? 0,
             sessionToken: m.sessionToken ?? 1,
@@ -73,7 +73,7 @@ describe('vision MediaPipeWorkerAdapter', () => {
 
     expect(seenDiag).not.toBeNull();
     expect(seenDiag!.throttled).toBe(true);
-    expect(seenDiag!.lastInferenceMs).toBe(42);
+    expect(seenDiag!.lastInferenceMs).toBe(58);
 
     adapter.setAdaptiveRateEnabled(false);
     adapter.dispose();
