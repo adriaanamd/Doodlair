@@ -42,13 +42,13 @@ describe('rendering Canvas2DRenderer', () => {
 
   it('renders transparent checkerboard, committed strokes, eraser preview, and air cursor overlay', () => {
     const origCreate = document.createElement.bind(document);
-    vi.spyOn(document, 'createElement').mockImplementation((tag: string) => {
+    vi.spyOn(document, 'createElement').mockImplementation(((tag: string) => {
       const el = origCreate(tag);
       if (tag === 'canvas') {
         vi.spyOn(el as HTMLCanvasElement, 'getContext').mockReturnValue(makeMockCtx());
       }
       return el;
-    });
+    }) as typeof document.createElement);
 
     const renderer = new Canvas2DRenderer();
     const displayCanvas = document.createElement('canvas');

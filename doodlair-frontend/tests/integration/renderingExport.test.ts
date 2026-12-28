@@ -61,7 +61,7 @@ describe('rendering & export integrity', () => {
     const createdHeights: number[] = [];
 
     const origCreateElement = document.createElement.bind(document);
-    vi.spyOn(document, 'createElement').mockImplementation((tagName: string) => {
+    vi.spyOn(document, 'createElement').mockImplementation(((tagName: string) => {
       const el = origCreateElement(tagName);
       if (tagName === 'canvas') {
         const canvas = el as HTMLCanvasElement;
@@ -90,7 +90,7 @@ describe('rendering & export integrity', () => {
         });
       }
       return el;
-    });
+    }) as typeof document.createElement);
 
     const out = await renderDocumentToPngBytes(doc, { scale: 2, preserveTransparency: true });
     expect(out.width).toBe(1600);
