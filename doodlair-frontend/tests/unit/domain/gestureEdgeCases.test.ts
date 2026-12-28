@@ -17,34 +17,38 @@ describe('gesture edge cases & branch coverage', () => {
 
     // Neutral release
     fsm.processFrame(buildTraceFrame(100, token, [{ wristX: 0.5, wristY: 0.6, indexX: 0.5, indexY: 0.5, pinchRatio: 0.8 }]));
-    // Out-of-bounds pointer (indexX=0.98 outside mirrored bounds [0.15..0.85]) must NOT arm
+    // Move pointer out-of-bounds (indexX=0.99 outside mirrored bounds [0.15..0.85]) and settle filter
+    fsm.processFrame(buildTraceFrame(120, token, [{ wristX: 0.5, wristY: 0.6, indexX: 0.99, indexY: 0.5, pinchRatio: 0.8 }]));
+    fsm.processFrame(buildTraceFrame(140, token, [{ wristX: 0.5, wristY: 0.6, indexX: 0.99, indexY: 0.5, pinchRatio: 0.8 }]));
     const oob = fsm.processFrame(
-      buildTraceFrame(130, token, [{ wristX: 0.5, wristY: 0.6, indexX: 0.99, indexY: 0.5, pinchRatio: 0.2 }]),
+      buildTraceFrame(160, token, [{ wristX: 0.5, wristY: 0.6, indexX: 0.99, indexY: 0.5, pinchRatio: 0.2 }]),
     );
     expect(oob.outOfBounds).toBe(true);
     expect(oob.state).toBe('hover');
 
-    // Move inside bounds and arm -> draw
-    fsm.processFrame(buildTraceFrame(160, token, [{ wristX: 0.5, wristY: 0.6, indexX: 0.5, indexY: 0.5, pinchRatio: 0.2 }]));
-    fsm.processFrame(buildTraceFrame(260, token, [{ wristX: 0.5, wristY: 0.6, indexX: 0.52, indexY: 0.52, pinchRatio: 0.2 }]));
+    // Move back inside bounds (reset via neutral open hand + settle) and arm -> draw
+    fsm.processFrame(buildTraceFrame(180, token, [{ wristX: 0.5, wristY: 0.6, indexX: 0.5, indexY: 0.5, pinchRatio: 0.8 }]));
+    fsm.processFrame(buildTraceFrame(200, token, [{ wristX: 0.5, wristY: 0.6, indexX: 0.5, indexY: 0.5, pinchRatio: 0.8 }]));
+    fsm.processFrame(buildTraceFrame(220, token, [{ wristX: 0.5, wristY: 0.6, indexX: 0.5, indexY: 0.5, pinchRatio: 0.2 }]));
+    fsm.processFrame(buildTraceFrame(320, token, [{ wristX: 0.5, wristY: 0.6, indexX: 0.52, indexY: 0.52, pinchRatio: 0.2 }]));
     expect(fsm.getState()).toBe('drawing');
 
     // Pause while drawing -> emits stroke-end 'paused'
-    const pauseEvents = fsm.setPaused(true, 280);
+    const pauseEvents = fsm.setPaused(true, 340);
     expect(pauseEvents.some((e) => e.type === 'stroke-end' && e.reason === 'paused')).toBe(true);
     expect(fsm.isPaused()).toBe(true);
 
     // Frame while paused stays hover
     const pausedHover = fsm.processFrame(
-      buildTraceFrame(310, token, [{ wristX: 0.5, wristY: 0.6, indexX: 0.53, indexY: 0.52, pinchRatio: 0.2 }]),
+      buildTraceFrame(370, token, [{ wristX: 0.5, wristY: 0.6, indexX: 0.53, indexY: 0.52, pinchRatio: 0.2 }]),
     );
     expect(pausedHover.state).toBe('hover');
 
     // Resume, re-arm, then jump > 450ms -> triggers tracking-lost gap reset
-    fsm.setPaused(false, 320);
-    fsm.processFrame(buildTraceFrame(340, token, [{ wristX: 0.5, wristY: 0.6, indexX: 0.53, indexY: 0.52, pinchRatio: 0.8 }]));
-    fsm.processFrame(buildTraceFrame(360, token, [{ wristX: 0.5, wristY: 0.6, indexX: 0.53, indexY: 0.52, pinchRatio: 0.2 }]));
-    fsm.processFrame(buildTraceFrame(450, token, [{ wristX: 0.5, wristY: 0.6, indexX: 0.54, indexY: 0.52, pinchRatio: 0.2 }]));
+    fsm.setPaused(false, 380);
+    fsm.processFrame(buildTraceFrame(400, token, [{ wristX: 0.5, wristY: 0.6, indexX: 0.53, indexY: 0.52, pinchRatio: 0.8 }]));
+    fsm.processFrame(buildTraceFrame(420, token, [{ wristX: 0.5, wristY: 0.6, indexX: 0.53, indexY: 0.52, pinchRatio: 0.2 }]));
+    fsm.processFrame(buildTraceFrame(520, token, [{ wristX: 0.5, wristY: 0.6, indexX: 0.54, indexY: 0.52, pinchRatio: 0.2 }]));
     expect(fsm.getState()).toBe('drawing');
 
     const gap = fsm.processFrame(
