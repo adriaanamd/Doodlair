@@ -30,11 +30,35 @@ function isFingerExtended(
   mcp: NormalizedLandmark,
   pip: NormalizedLandmark,
   tip: NormalizedLandmark,
+  palmScale: number,
 ): boolean {
   const wristToTip = landmarkDistance2D(wrist, tip);
   const wristToPip = landmarkDistance2D(wrist, pip);
   const wristToMcp = landmarkDistance2D(wrist, mcp);
-  return wristToTip > wristToPip * 1.08 && wristToTip > wristToMcp * 1.3;
+  const mcpToTip = landmarkDistance2D(mcp, tip);
+
+  // Reject curled/closed fists via reach ratio + MCP-to-TIP span
+  if (
+    wristToTip <= wristToPip * 1.15 ||
+    wristToTip <= wristToMcp * 1.48 ||
+    mcpToTip <= palmScale * 0.52
+  ) {
+    return false;
+  }
+
+  // Require proximal (MCP->PIP) and distal (PIP->TIP) segments to point in a consistent
+  // extended direction (dot product cosine > 0.45, rejecting bent/curled fists even when tilted)
+  const v1x = pip.x - mcp.x;
+  const v1y = pip.y - mcp.y;
+  const v2x = tip.x - pip.x;
+  const v2y = tip.y - pip.y;
+  const len1 = Math.hypot(v1x, v1y);
+  const len2 = Math.hypot(v2x, v2y);
+  if (len1 < 1e-4 || len2 < 1e-4) {
+    return false;
+  }
+  const cosAngle = (v1x * v2x + v1y * v2y) / (len1 * len2);
+  return cosAngle > 0.45;
 }
 
 export function classifyFingerExtension(
@@ -89,10 +113,10 @@ export function classifyFingerExtension(
     landmarkDistance2D(thumbTip, indexMcp) > palmScale * 0.55 &&
     landmarkDistance2D(thumbTip, pinkyMcp) > landmarkDistance2D(thumbIp, pinkyMcp) * 1.05;
 
-  const index = isFingerExtended(wrist, indexMcp, indexPip, indexTip);
-  const middle = isFingerExtended(wrist, middleMcp, middlePip, middleTip);
-  const ring = isFingerExtended(wrist, ringMcp, ringPip, ringTip);
-  const pinky = isFingerExtended(wrist, pinkyMcp, pinkyPip, pinkyTip);
+  const index = isFingerExtended(wrist, indexMcp, indexPip, indexTip, palmScale);
+  const middle = isFingerExtended(wrist, middleMcp, middlePip, middleTip, palmScale);
+  const ring = isFingerExtended(wrist, ringMcp, ringPip, ringTip, palmScale);
+  const pinky = isFingerExtended(wrist, pinkyMcp, pinkyPip, pinkyTip, palmScale);
 
   const nonThumbCount = [index, middle, ring, pinky].filter(Boolean).length;
   const extendedCount = nonThumbCount + (thumb ? 1 : 0);
