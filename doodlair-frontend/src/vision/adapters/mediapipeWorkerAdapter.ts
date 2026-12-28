@@ -175,15 +175,23 @@ export class MediaPipeWorkerAdapter implements VisionTrackerAdapter {
     if (typeof ImageBitmap !== 'undefined' && queued.source instanceof ImageBitmap) {
       bitmap = queued.source;
     } else {
-      // Downscale to 320x240 for ~4x faster MediaPipe inference with identical normalized coordinates
+      // Keep the camera aspect ratio while bounding inference input to 320x240.
       try {
-        bitmap = await createImageBitmap(queued.source, {
-          resizeWidth: 320,
-          resizeHeight: 240,
-          resizeQuality: 'low',
-        });
+        const videoSource = queued.source as HTMLVideoElement;
+        const sourceWidth = videoSource.videoWidth;
+        const sourceHeight = videoSource.videoHeight;
+        if (sourceWidth > 0 && sourceHeight > 0) {
+          const scale = Math.min(1, 320 / sourceWidth, 240 / sourceHeight);
+          bitmap = await createImageBitmap(videoSource, {
+            resizeWidth: Math.max(1, Math.round(sourceWidth * scale)),
+            resizeHeight: Math.max(1, Math.round(sourceHeight * scale)),
+            resizeQuality: 'low',
+          });
+        } else {
+          bitmap = await createImageBitmap(videoSource);
+        }
       } catch {
-        bitmap = await createImageBitmap(queued.source);
+        bitmap = await createImageBitmap(queued.source as HTMLVideoElement);
       }
     }
 
