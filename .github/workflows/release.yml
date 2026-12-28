@@ -1,0 +1,38 @@
+name: Windows Release Packaging
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  package-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm run assets:sync
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run check:boundaries
+      - run: npm run test:unit
+      - run: npm run package:win
+      - run: npm run check:offline
+
+      - name: Generate SHA-256 checksums
+        shell: pwsh
+        run: |
+          Get-FileHash doodlair-electron/release/*.exe -Algorithm SHA256 |
+            Format-Table -AutoSize | Out-File -FilePath doodlair-electron/release/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: doodlair-win-x64-installer
+          path: doodlair-electron/release/
