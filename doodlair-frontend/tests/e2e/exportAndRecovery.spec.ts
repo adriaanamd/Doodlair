@@ -18,7 +18,10 @@ test.describe('AT-05 / AT-06: PNG export integrity and autosave recovery', () =>
     // Trigger PNG Export and verify downloaded PNG signature
     const downloadPromise = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Export PNG' }).first().click();
-    await page.getByRole('dialog', { name: 'Export PNG' }).getByRole('button', { name: 'Export PNG' }).click();
+    await page
+      .getByRole('dialog', { name: 'Export PNG' })
+      .getByRole('button', { name: 'Export PNG', exact: true })
+      .click();
     const download = await downloadPromise;
     const downloadPath = await download.path();
     expect(downloadPath).toBeTruthy();
