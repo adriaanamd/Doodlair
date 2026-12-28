@@ -14,6 +14,17 @@ test.describe('AT-06 / AT-12 Electron: Recovery draft persistence across app res
         env: { ...process.env, NODE_ENV: 'production' },
       });
 
+    const closeCleanly = async (appHandle: Awaited<ReturnType<typeof launchApp>>) => {
+      await appHandle
+        .evaluate(({ BrowserWindow }) => {
+          for (const win of BrowserWindow.getAllWindows()) {
+            win.destroy();
+          }
+        })
+        .catch(() => undefined);
+      await appHandle.close().catch(() => undefined);
+    };
+
     // Session 1: draw a stroke and save recovery draft
     const app1 = await launchApp();
     try {
@@ -37,7 +48,7 @@ test.describe('AT-06 / AT-12 Electron: Recovery draft persistence across app res
         await g.__DOODLAIR_TEST_API__?.triggerAutosaveNow();
       });
     } finally {
-      await app1.close();
+      await closeCleanly(app1);
     }
 
     // Session 2: relaunch and verify recovery dialog opens automatically
@@ -59,7 +70,7 @@ test.describe('AT-06 / AT-12 Electron: Recovery draft persistence across app res
       });
       expect(opCount).toBe(1);
     } finally {
-      await app2.close();
+      await closeCleanly(app2);
       await fs.rm(tempUserData, { recursive: true, force: true });
     }
   });

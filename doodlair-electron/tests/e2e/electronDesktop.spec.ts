@@ -85,7 +85,14 @@ test.describe('AT-07 / AT-12: Packaged Electron desktop security and offline lau
       });
       expect(ops).toBe(1);
     } finally {
-      await electronApp.close();
+      await electronApp
+        .evaluate(({ BrowserWindow }) => {
+          for (const win of BrowserWindow.getAllWindows()) {
+            win.destroy();
+          }
+        })
+        .catch(() => undefined);
+      await electronApp.close().catch(() => undefined);
       await fs.rm(tempUserData, { recursive: true, force: true });
     }
   });
