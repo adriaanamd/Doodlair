@@ -5,6 +5,7 @@ import {
   MIN_BRUSH_SIZE,
   MIN_OPACITY,
   type CalibrationProfile,
+  type CanvasBackground,
   type DoodlairDocumentV1,
   type StrokeOperation,
 } from '../../shared/index.js';
@@ -147,7 +148,7 @@ export class ApplicationController {
     title?: string;
     width: number;
     height: number;
-    background?: '#ffffff' | 'transparent' | `#${string}`;
+    background?: CanvasBackground;
   }): void {
     this.cancelActiveStroke();
     const doc = createNewDocument(params);

@@ -12,8 +12,8 @@ export type PngExportOptions = z.infer<typeof PngExportOptionsSchema>;
 export const ExportSaveRequestSchema = z.object({
   format: z.literal('png'),
   suggestedFileName: z.string().trim().min(1).max(180),
-  pngBytes: z.instanceof(Uint8Array).refine(
-    (bytes) => bytes.byteLength > 8 && bytes.byteLength <= MAX_PNG_EXPORT_BYTES,
+  pngBytes: z.custom<Uint8Array>(
+    (val) => val instanceof Uint8Array && val.byteLength > 8 && val.byteLength <= MAX_PNG_EXPORT_BYTES,
     {
       message: `PNG payload must be between 9 bytes and ${MAX_PNG_EXPORT_BYTES} bytes`,
     },
