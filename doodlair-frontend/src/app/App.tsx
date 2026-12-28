@@ -76,6 +76,9 @@ export const App: React.FC<AppProps> = ({
   const showToast = useCallback((message: string, tone: 'info' | 'warning' | 'error' = 'info') => {
     setToast({ message, tone });
   }, []);
+  const refreshCameraDevices = useCallback(async () => {
+    await cameraService.refreshDevices();
+  }, [cameraService]);
   const clearLiveTrackingMetrics = useCallback(() => {
     setLivePinchRatio(null);
     setLiveNormPointer(null);
@@ -256,9 +259,7 @@ export const App: React.FC<AppProps> = ({
               setRecoveryDrafts((prev) => prev.filter((draft) => draft.draftId !== draftId));
             });
           },
-          onRefreshDevices: async () => {
-            await cameraService.refreshDevices();
-          },
+          onRefreshDevices: refreshCameraDevices,
           onStartCamera: async (deviceId) => {
             await persistPreferencePatch({ preferredCameraId: deviceId });
             await startCameraAndTracking(deviceId);
