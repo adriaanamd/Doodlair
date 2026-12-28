@@ -16,6 +16,7 @@ const ALLOWED_LAYER_IMPORTS = {
   vision: new Set(['shared', 'domain', 'vision']),
   ui: new Set(['shared', 'application', 'rendering', 'vision', 'ui']),
   features: new Set(['shared', 'domain', 'application', 'rendering', 'vision', 'ui', 'features']),
+  app: new Set(['shared', 'domain', 'application', 'rendering', 'vision', 'ui', 'features', 'app']),
 };
 
 const FORBIDDEN_PACKAGES_BY_LAYER = {

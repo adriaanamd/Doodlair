@@ -50,7 +50,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['scripts/**/*.mjs'],
+    files: ['scripts/**/*.mjs', 'doodlair-electron/**/*.mjs'],
     languageOptions: {
       ecmaVersion: 2022,
       globals: {
