@@ -45,9 +45,18 @@ export const CameraSetupDialog: React.FC<CameraSetupDialogProps> = ({
             Done
           </button>
           {cameraSnapshot.status === 'active' ? (
-            <button type="button" className="btn btn-danger" onClick={onStopCamera}>
-              Stop Camera
-            </button>
+            <>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => void onStartCamera(deviceChoice || null)}
+              >
+                Switch to Selected Camera
+              </button>
+              <button type="button" className="btn btn-danger" onClick={onStopCamera}>
+                Stop Camera
+              </button>
+            </>
           ) : (
             <button
               type="button"
