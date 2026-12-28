@@ -46,7 +46,9 @@ test.describe('AT-05 / AT-06: PNG export integrity and autosave recovery', () =>
 
     // Recovered copy must remain unsaved (null fileToken) so original is never overwritten
     const token = await page.evaluate(() => {
-      return window.__DOODLAIR_TEST_API__?.getSnapshot().session.fileToken ?? 'missing';
+      const api = window.__DOODLAIR_TEST_API__;
+      if (!api) return 'missing-api';
+      return api.getSnapshot().session.fileToken;
     });
     expect(token).toBeNull();
   });
