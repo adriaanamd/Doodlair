@@ -8,6 +8,7 @@
     "doodlair-electron"
   ],
   "scripts": {
+    "dev": "npm run dev:electron",
     "dev:frontend": "npm --workspace=doodlair-frontend run dev",
     "dev:electron": "npm --workspace=doodlair-electron run dev",
     "build:frontend": "npm --workspace=doodlair-frontend run build",
