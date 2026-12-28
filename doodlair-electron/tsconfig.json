@@ -18,5 +18,5 @@
       "@doodlair/shared/*": ["../doodlair-frontend/src/shared/*"]
     }
   },
-  "include": ["src", "tests", "scripts", "vitest.config.ts", "playwright.config.ts"]
+  "include": ["src", "tests", "scripts", "vitest.config.mts", "playwright.config.ts"]
 }
