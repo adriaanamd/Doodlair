@@ -4,12 +4,7 @@ export interface CameraDeviceInfo {
 }
 
 export type CameraServiceStatus =
-  | 'disabled'
-  | 'initializing'
-  | 'active'
-  | 'denied'
-  | 'unavailable'
-  | 'error';
+  'disabled' | 'initializing' | 'active' | 'denied' | 'unavailable' | 'error';
 
 export interface CameraSnapshot {
   readonly status: CameraServiceStatus;
@@ -154,7 +149,8 @@ export class CameraService {
   private handleUnexpectedTrackEnd(): void {
     this.stopStreamOnly();
     this.status = 'unavailable';
-    this.errorMessage = 'Camera disconnected. Active stroke ended safely; mouse drawing remains available.';
+    this.errorMessage =
+      'Camera disconnected. Active stroke ended safely; mouse drawing remains available.';
     this.emit();
   }
 

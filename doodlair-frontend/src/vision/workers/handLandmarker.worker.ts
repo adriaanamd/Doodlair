@@ -6,6 +6,8 @@ export type WorkerInboundMessage =
       type: 'init';
       wasmBasePath: string;
       modelAssetPath: string;
+      /** 'auto' tries GPU then CPU; 'CPU' skips GPU entirely. */
+      delegate?: 'auto' | 'CPU';
     }
   | {
       type: 'frame';
@@ -18,14 +20,19 @@ export type WorkerInboundMessage =
     };
 
 export type WorkerOutboundMessage =
-  | { type: 'ready' }
+  | { type: 'ready'; delegate: 'GPU' | 'CPU' }
   | { type: 'result'; frame: HandLandmarkFrame; inferenceMs: number }
   | { type: 'error'; message: string };
 
 let landmarker: HandLandmarker | null = null;
 let lastVideoTimestamp = -1;
+let activeDelegate: 'GPU' | 'CPU' = 'CPU';
 
-async function initializeLandmarker(wasmBasePath: string, modelAssetPath: string): Promise<void> {
+async function initializeLandmarker(
+  wasmBasePath: string,
+  modelAssetPath: string,
+  delegate: 'auto' | 'CPU',
+): Promise<void> {
   if (landmarker) {
     landmarker.close();
     landmarker = null;
@@ -41,22 +48,25 @@ async function initializeLandmarker(wasmBasePath: string, modelAssetPath: string
     minTrackingConfidence: 0.4,
   };
 
-  try {
+  let created = false;
+  if (delegate === 'auto') {
+    try {
+      landmarker = await HandLandmarker.createFromOptions(vision, {
+        ...baseConfig,
+        baseOptions: { modelAssetPath, delegate: 'GPU' },
+      });
+      activeDelegate = 'GPU';
+      created = true;
+    } catch (gpuError) {
+      console.warn('[doodlair] GPU delegate failed, falling back to CPU', gpuError);
+    }
+  }
+  if (!created) {
     landmarker = await HandLandmarker.createFromOptions(vision, {
       ...baseConfig,
-      baseOptions: {
-        modelAssetPath,
-        delegate: 'GPU',
-      },
+      baseOptions: { modelAssetPath, delegate: 'CPU' },
     });
-  } catch {
-    landmarker = await HandLandmarker.createFromOptions(vision, {
-      ...baseConfig,
-      baseOptions: {
-        modelAssetPath,
-        delegate: 'CPU',
-      },
-    });
+    activeDelegate = 'CPU';
   }
   lastVideoTimestamp = -1;
 }
@@ -71,8 +81,8 @@ self.onmessage = async (event: MessageEvent<WorkerInboundMessage>) => {
 
   if (msg.type === 'init') {
     try {
-      await initializeLandmarker(msg.wasmBasePath, msg.modelAssetPath);
-      const out: WorkerOutboundMessage = { type: 'ready' };
+      await initializeLandmarker(msg.wasmBasePath, msg.modelAssetPath, msg.delegate ?? 'auto');
+      const out: WorkerOutboundMessage = { type: 'ready', delegate: activeDelegate };
       self.postMessage(out);
     } catch (error) {
       const out: WorkerOutboundMessage = {
