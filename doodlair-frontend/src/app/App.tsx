@@ -23,6 +23,7 @@ import { useProjectActions } from './useProjectActions.js';
 import { useAppLifecycle } from './useAppLifecycle.js';
 import { useAppShortcuts } from './useAppShortcuts.js';
 import { useDeterministicTestApi } from './useDeterministicTestApi.js';
+import { useSaveGestureActions } from './useSaveGestureActions.js';
 
 export interface AppProps {
   readonly bridgeOverride?: DesktopBridge;
@@ -163,6 +164,7 @@ export const App: React.FC<AppProps> = ({
   });
 
   useDeterministicTestApi(bridge, controller);
+  useSaveGestureActions({ controller, handleSave, handleExportPng, setActiveDialog });
 
   return (
     <div className="studio-shell">
