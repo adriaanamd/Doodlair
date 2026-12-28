@@ -35,6 +35,7 @@ describe('UI workspace bars & tool panels', () => {
         onOpenSettings={vi.fn()}
         onOpenDiagnostics={vi.fn()}
         onOpenRecovery={vi.fn()}
+        onOpenShortcuts={vi.fn()}
         onOpenAbout={vi.fn()}
         onMenuOpenChange={vi.fn()}
       />,

@@ -24,6 +24,7 @@ export interface TopMenuBarProps {
   readonly onOpenSettings: () => void;
   readonly onOpenDiagnostics: () => void;
   readonly onOpenRecovery: () => void;
+  readonly onOpenShortcuts: () => void;
   readonly onOpenAbout: () => void;
   readonly onMenuOpenChange: (open: boolean) => void;
 }
@@ -224,6 +225,9 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = (props) => {
             </button>
             {openMenu === 'help' ? (
               <div className="menu-dropdown" role="menu">
+                <button type="button" className="menu-item" role="menuitem" onClick={() => runAndClose(props.onOpenShortcuts)}>
+                  <span>Keyboard Shortcuts…</span>
+                </button>
                 <button type="button" className="menu-item" role="menuitem" onClick={() => runAndClose(props.onOpenAbout)}>
                   <span>About Doodlair</span>
                 </button>

@@ -40,6 +40,7 @@ import { LeftToolShelf } from '../features/workspace/LeftToolShelf.js';
 import { NewCanvasDialog } from '../features/workspace/NewCanvasDialog.js';
 import { RecoveryDialog } from '../features/recovery/RecoveryDialog.js';
 import { SettingsDialog } from '../features/settings/SettingsDialog.js';
+import { ShortcutsDialog } from '../features/settings/ShortcutsDialog.js';
 import { ToastBanner } from '../features/workspace/ToastBanner.js';
 import { TopMenuBar } from '../features/workspace/TopMenuBar.js';
 import { WelcomeModal } from '../features/workspace/WelcomeModal.js';
@@ -58,6 +59,7 @@ type ActiveDialog =
   | 'recovery'
   | 'settings'
   | 'diagnostics'
+  | 'shortcuts'
   | 'about'
   | 'clear-confirm';
 
@@ -653,6 +655,7 @@ export const App: React.FC<AppProps> = ({
             setActiveDialog('recovery');
           });
         }}
+        onOpenShortcuts={() => setActiveDialog('shortcuts')}
         onOpenAbout={() => setActiveDialog('about')}
         onMenuOpenChange={setMenuOpen}
       />
@@ -839,6 +842,11 @@ export const App: React.FC<AppProps> = ({
         gestureState={snapshot.gestureState}
         operationCount={doc.operations.length}
         onEnableDiagnostics={() => void persistPreferencePatch({ enableDiagnostics: true })}
+        onClose={() => setActiveDialog('none')}
+      />
+
+      <ShortcutsDialog
+        open={activeDialog === 'shortcuts'}
         onClose={() => setActiveDialog('none')}
       />
 
