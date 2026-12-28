@@ -41,8 +41,12 @@ export class MediaPipeWorkerAdapter implements VisionTrackerAdapter {
   private readonly modelAssetPath: string;
 
   constructor(options?: { wasmBasePath?: string; modelAssetPath?: string }) {
-    this.wasmBasePath = options?.wasmBasePath ?? './mediapipe/wasm';
-    this.modelAssetPath = options?.modelAssetPath ?? './mediapipe/models/hand_landmarker.task';
+    const baseHref =
+      typeof window !== 'undefined' && window.location?.href ? window.location.href : 'http://localhost/';
+    this.wasmBasePath =
+      options?.wasmBasePath ?? new URL('mediapipe/wasm', baseHref).href.replace(/\/$/, '');
+    this.modelAssetPath =
+      options?.modelAssetPath ?? new URL('mediapipe/models/hand_landmarker.task', baseHref).href;
 
     this.scheduler = new LatestFrameScheduler<QueuedFrame>({
       processor: async (queued) => this.processInWorker(queued),

@@ -30,7 +30,9 @@ async function initializeLandmarker(wasmBasePath: string, modelAssetPath: string
     landmarker.close();
     landmarker = null;
   }
-  const vision = await FilesetResolver.forVisionTasks(wasmBasePath);
+  // Pass useModule=true because this worker is loaded as an ES module ({ type: 'module' })
+  // and MediaPipe dynamically imports vision_wasm_module_internal.js via ES import().
+  const vision = await FilesetResolver.forVisionTasks(wasmBasePath, true);
   landmarker = await HandLandmarker.createFromOptions(vision, {
     baseOptions: {
       modelAssetPath,
