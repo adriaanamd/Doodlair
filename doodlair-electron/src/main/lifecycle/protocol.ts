@@ -36,6 +36,9 @@ export function registerPrivilegedSchemes(): void {
 }
 
 export function resolveDistAssetPath(distDir: string, requestUrl: string): string | null {
+  if (requestUrl.includes('..') || requestUrl.includes('%2e') || requestUrl.includes('%2E')) {
+    return null;
+  }
   let parsed: URL;
   try {
     parsed = new URL(requestUrl);
@@ -55,7 +58,8 @@ export function resolveDistAssetPath(distDir: string, requestUrl: string): strin
   }
   const normalizedDist = path.resolve(distDir);
   const candidate = path.resolve(normalizedDist, `.${relPath}`);
-  if (!candidate.startsWith(normalizedDist + path.sep) && candidate !== normalizedDist) {
+  const relative = path.relative(normalizedDist, candidate);
+  if (relative.startsWith('..') || path.isAbsolute(relative)) {
     return null;
   }
   return candidate;
