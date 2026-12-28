@@ -4,13 +4,13 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   resolve: {
     alias: {
-      '@shared': path.resolve(__dirname, 'src/shared'),
-      '@domain': path.resolve(__dirname, 'src/domain'),
-      '@application': path.resolve(__dirname, 'src/application'),
-      '@rendering': path.resolve(__dirname, 'src/rendering'),
-      '@vision': path.resolve(__dirname, 'src/vision'),
-      '@ui': path.resolve(__dirname, 'src/ui'),
-      '@features': path.resolve(__dirname, 'src/features'),
+      '@shared': path.resolve(import.meta.dirname, 'src/shared'),
+      '@domain': path.resolve(import.meta.dirname, 'src/domain'),
+      '@application': path.resolve(import.meta.dirname, 'src/application'),
+      '@rendering': path.resolve(import.meta.dirname, 'src/rendering'),
+      '@vision': path.resolve(import.meta.dirname, 'src/vision'),
+      '@ui': path.resolve(import.meta.dirname, 'src/ui'),
+      '@features': path.resolve(import.meta.dirname, 'src/features'),
     },
   },
   test: {

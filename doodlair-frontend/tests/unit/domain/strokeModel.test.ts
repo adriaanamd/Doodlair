@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   MAX_BRUSH_SIZE,
-  MAX_STROKE_POINTS_SINGLE,
   MIN_BRUSH_SIZE,
   MIN_OPACITY,
 } from '../../../src/shared/index.js';
@@ -63,18 +62,19 @@ describe('domain stroke model & builder', () => {
     expect(op.points[0]?.pressure).toBe(0.8);
   });
 
-  it('stops accepting points once MAX_STROKE_POINTS_SINGLE is reached', () => {
+  it('stops accepting points once maxPoints cap is reached', () => {
     const builder = new StrokeBuilder({
       id: 's-cap',
       tool: 'eraser',
       style: { color: '#000000', size: 12, opacity: 1 },
       initialPoint: { x: 0, y: 0 },
       minStepDistance: 0,
+      maxPoints: 50,
     });
-    for (let i = 1; i < MAX_STROKE_POINTS_SINGLE; i++) {
+    for (let i = 1; i < 50; i++) {
       expect(builder.addPoint({ x: i, y: 0 })).toBe(true);
     }
-    expect(builder.addPoint({ x: MAX_STROKE_POINTS_SINGLE + 1, y: 0 })).toBe(false);
-    expect(builder.getPointCount()).toBe(MAX_STROKE_POINTS_SINGLE);
+    expect(builder.addPoint({ x: 51, y: 0 })).toBe(false);
+    expect(builder.getPointCount()).toBe(50);
   });
 });

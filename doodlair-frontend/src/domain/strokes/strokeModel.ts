@@ -60,6 +60,7 @@ export class StrokeBuilder {
   readonly style: StrokeStyle;
   private readonly points: StrokePoint[] = [];
   private readonly minStepDistance: number;
+  private readonly maxPoints: number;
 
   constructor(params: {
     id: string;
@@ -67,11 +68,13 @@ export class StrokeBuilder {
     style: StrokeStyle;
     initialPoint: StrokePoint;
     minStepDistance?: number;
+    maxPoints?: number;
   }) {
     this.id = params.id;
     this.tool = params.tool;
     this.style = normalizeStrokeStyle(params.style);
     this.minStepDistance = params.minStepDistance ?? 0.75;
+    this.maxPoints = Math.min(params.maxPoints ?? MAX_STROKE_POINTS_SINGLE, MAX_STROKE_POINTS_SINGLE);
     this.points.push(this.sanitizePoint(params.initialPoint));
   }
 
@@ -90,7 +93,7 @@ export class StrokeBuilder {
   }
 
   addPoint(point: StrokePoint): boolean {
-    if (this.points.length >= MAX_STROKE_POINTS_SINGLE) {
+    if (this.points.length >= this.maxPoints) {
       return false;
     }
     const last = this.points[this.points.length - 1];

@@ -147,6 +147,38 @@ export function validateDocumentPayload(raw: unknown): DocumentValidationResult 
     };
   }
 
+  // Fast pre-check on operation and stroke-point counts before deep Zod validation
+  if (Array.isArray(record['operations'])) {
+    if (record['operations'].length > MAX_OPERATIONS) {
+      return {
+        ok: false,
+        reason: 'invalid-schema',
+        message: `Operation count (${record['operations'].length}) exceeds limit of ${MAX_OPERATIONS}`,
+      };
+    }
+    let totalPoints = 0;
+    for (const op of record['operations']) {
+      if (op && typeof op === 'object' && Array.isArray((op as Record<string, unknown>)['points'])) {
+        const len = ((op as Record<string, unknown>)['points'] as unknown[]).length;
+        if (len > MAX_STROKE_POINTS_SINGLE) {
+          return {
+            ok: false,
+            reason: 'invalid-schema',
+            message: `Single stroke point count (${len}) exceeds limit of ${MAX_STROKE_POINTS_SINGLE}`,
+          };
+        }
+        totalPoints += len;
+        if (totalPoints > MAX_STROKE_POINTS_TOTAL) {
+          return {
+            ok: false,
+            reason: 'invalid-schema',
+            message: `Total stroke points (${totalPoints}) exceeds limit of ${MAX_STROKE_POINTS_TOTAL}`,
+          };
+        }
+      }
+    }
+  }
+
   const parsed = DoodlairDocumentV1Schema.safeParse(raw);
   if (!parsed.success) {
     const first = parsed.error.issues[0];
