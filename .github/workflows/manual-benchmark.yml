@@ -1,0 +1,21 @@
+name: Manual Hardware Benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      hardwareProfile:
+        description: 'Hardware profile identifier (e.g. i5-10400-cpu or nitro-v15)'
+        required: true
+        default: 'i5-10400-cpu'
+
+jobs:
+  benchmark:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm --workspace=doodlair-frontend run test -- tests/unit/domain/pipelineBenchmark.test.ts
