@@ -1,0 +1,26 @@
+appId: com.doodlair.studio
+productName: Doodlair
+copyright: Copyright © 2026 Doodlair Contributors
+directories:
+  output: release
+files:
+  - dist-electron/**/*
+  - package.json
+extraResources:
+  - from: ../doodlair-frontend/dist
+    to: renderer
+    filter:
+      - "**/*"
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  artifactName: Doodlair-Setup-${version}-${arch}.${ext}
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Doodlair
+asar: true
