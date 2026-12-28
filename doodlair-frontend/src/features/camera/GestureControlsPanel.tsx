@@ -1,18 +1,23 @@
 import React, { useEffect, useRef } from 'react';
-import type { GestureTrackingState } from '../../domain/index.js';
+import type { GestureMode } from '../../shared/index.js';
+import type { AirSubMode, GestureTrackingState } from '../../domain/index.js';
 import type { CameraSnapshot } from '../../vision/index.js';
 import { CameraIcon } from '../../ui/icons/StudioIcons.js';
 
 export interface GestureControlsPanelProps {
+  readonly gestureMode: GestureMode;
   readonly gestureState: GestureTrackingState;
+  readonly airSubMode: AirSubMode;
   readonly airPaused: boolean;
   readonly pinchRatio: number | null;
   readonly cameraSnapshot: CameraSnapshot;
   readonly cameraStream: MediaStream | null;
   readonly showPreview: boolean;
+  readonly cameraAsCanvas: boolean;
   readonly mirrored: boolean;
   readonly onToggleCamera: () => void;
   readonly onTogglePreview: () => void;
+  readonly onToggleCameraAsCanvas: () => void;
   readonly onToggleAirPause: () => void;
   readonly onOpenCameraSetup: () => void;
   readonly onOpenCalibration: () => void;
@@ -23,22 +28,34 @@ const TRACKING_LABELS: Record<GestureTrackingState, { label: string; color: stri
   initializing: { label: 'Initializing Model', color: 'var(--status-arming)' },
   searching: { label: 'Searching for Hand', color: 'var(--status-warn)' },
   hover: { label: 'Ready (Hover)', color: 'var(--status-ready)' },
-  arming: { label: 'Confirming Pinch', color: 'var(--status-arming)' },
-  drawing: { label: 'Drawing Active', color: 'var(--status-drawing)' },
+  arming: { label: 'Confirming Gesture', color: 'var(--status-arming)' },
+  drawing: { label: 'Active Stroke', color: 'var(--status-drawing)' },
   lost: { label: 'Tracking Lost', color: 'var(--status-warn)' },
   error: { label: 'Tracking Error', color: 'var(--status-error)' },
 };
 
+const SUBMODE_LABELS: Record<AirSubMode, string> = {
+  neutral: 'Neutral (Lift)',
+  draw: '1 Finger: Draw',
+  select: '2 Fingers: Select',
+  erase: 'Open Palm: Erase',
+  'save-pending': '3 Fingers: Save / Clear',
+};
+
 export const GestureControlsPanel: React.FC<GestureControlsPanelProps> = ({
+  gestureMode,
   gestureState,
+  airSubMode,
   airPaused,
   pinchRatio,
   cameraSnapshot,
   cameraStream,
   showPreview,
+  cameraAsCanvas,
   mirrored,
   onToggleCamera,
   onTogglePreview,
+  onToggleCameraAsCanvas,
   onToggleAirPause,
   onOpenCameraSetup,
   onOpenCalibration,
@@ -73,6 +90,21 @@ export const GestureControlsPanel: React.FC<GestureControlsPanelProps> = ({
         />
         <span>{airPaused && isEnabled ? 'Air Mode Paused' : statusMeta.label}</span>
       </div>
+
+      {isEnabled && gestureMode === 'finger-board' ? (
+        <div
+          style={{
+            fontSize: 11.5,
+            color: 'var(--text-secondary)',
+            padding: '5px 8px',
+            borderRadius: 6,
+            background: 'var(--bg-elevated)',
+            border: '1px solid var(--border-subtle)',
+          }}
+        >
+          Mode: <strong style={{ color: 'var(--accent-primary)' }}>{SUBMODE_LABELS[airSubMode]}</strong>
+        </div>
+      ) : null}
 
       {cameraSnapshot.errorMessage ? (
         <div
@@ -114,7 +146,21 @@ export const GestureControlsPanel: React.FC<GestureControlsPanelProps> = ({
         ) : null}
       </div>
 
-      {isEnabled ? (
+      {gestureMode === 'finger-board' ? (
+        <div
+          style={{
+            fontSize: 11,
+            color: 'var(--text-muted)',
+            display: 'grid',
+            gridTemplateColumns: '1fr',
+            gap: 2,
+          }}
+        >
+          <span>1 finger: Draw · Open palm: Erase</span>
+          <span>2 fingers: Select color / Eraser / Hand</span>
+          <span>3 fingers: Left Save+Export · Right Save · Both Clear</span>
+        </div>
+      ) : isEnabled ? (
         <div className="field-row">
           <div className="field-label-row">
             <span>Pinch Closure</span>
@@ -128,7 +174,16 @@ export const GestureControlsPanel: React.FC<GestureControlsPanelProps> = ({
         </div>
       ) : null}
 
-      {isEnabled && showPreview && cameraStream ? (
+      <label style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, cursor: 'pointer' }}>
+        <input
+          type="checkbox"
+          checked={cameraAsCanvas}
+          onChange={onToggleCameraAsCanvas}
+        />
+        <span>Use live camera feed as canvas</span>
+      </label>
+
+      {isEnabled && showPreview && cameraStream && !cameraAsCanvas ? (
         <div className="camera-preview-frame">
           <video
             ref={videoRef}

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   DEFAULT_PREFERENCES,
+  type GestureMode,
   type ThemeMode,
   type UserPreferences,
 } from '../../shared/index.js';
@@ -22,6 +23,8 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
   onClose,
 }) => {
   const [theme, setTheme] = useState<ThemeMode>(preferences.theme);
+  const [gestureMode, setGestureMode] = useState<GestureMode>(preferences.gestureMode);
+  const [cameraAsCanvas, setCameraAsCanvas] = useState(preferences.cameraAsCanvas);
   const [smoothing, setSmoothing] = useState(preferences.calibration.smoothingFactor);
   const [armingMs, setArmingMs] = useState(preferences.calibration.armingDurationMs);
   const [adaptiveRate, setAdaptiveRate] = useState(preferences.adaptiveFrameRate);
@@ -30,6 +33,8 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
   const handleSave = () => {
     onSave({
       theme,
+      gestureMode,
+      cameraAsCanvas,
       adaptiveFrameRate: adaptiveRate,
       enableDiagnostics,
       calibration: {
@@ -54,6 +59,8 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
             onClick={() => {
               onResetDefaults();
               setTheme(DEFAULT_PREFERENCES.theme);
+              setGestureMode(DEFAULT_PREFERENCES.gestureMode);
+              setCameraAsCanvas(DEFAULT_PREFERENCES.cameraAsCanvas);
               setSmoothing(DEFAULT_PREFERENCES.calibration.smoothingFactor);
               setArmingMs(DEFAULT_PREFERENCES.calibration.armingDurationMs);
               setAdaptiveRate(DEFAULT_PREFERENCES.adaptiveFrameRate);
@@ -81,6 +88,27 @@ export const SettingsDialog: React.FC<SettingsDialogProps> = ({
           <option value="graphite">Graphite (Dark)</option>
           <option value="light">Light Studio</option>
         </select>
+      </label>
+
+      <label className="field-row">
+        <span>Air Gesture Mode</span>
+        <select
+          className="select-input"
+          value={gestureMode}
+          onChange={(e) => setGestureMode(e.target.value as GestureMode)}
+        >
+          <option value="finger-board">Finger-Count Board (1 Draw, 2 Select, 3 Save, Palm Erase)</option>
+          <option value="pinch">Classic Pinch Mode</option>
+        </select>
+      </label>
+
+      <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <input
+          type="checkbox"
+          checked={cameraAsCanvas}
+          onChange={(e) => setCameraAsCanvas(e.target.checked)}
+        />
+        <span>Render live camera feed as canvas background when enabled</span>
       </label>
 
       <label className="field-row">

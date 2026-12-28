@@ -36,7 +36,8 @@ export const ClearCanvasDialog: React.FC<ClearCanvasDialogProps> = ({
       }
     >
       <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
-        Clear all artwork on the current canvas? You can undo this action with Ctrl+Z.
+        Are you sure you want to clear all artwork on the current canvas without saving? You can
+        still undo this action with Ctrl+Z.
       </p>
     </ModalDialog>
   );

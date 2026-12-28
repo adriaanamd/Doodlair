@@ -189,6 +189,7 @@ export const App: React.FC<AppProps> = ({
       if (!active) return;
       if (prefsRes.ok) {
         setPreferences(prefsRes.data);
+        controller.setGestureMode(prefsRes.data.gestureMode);
         controller.updateCalibration(prefsRes.data.calibration);
         visionAdapter.setAdaptiveRateEnabled?.(prefsRes.data.adaptiveFrameRate);
       }
@@ -328,6 +329,7 @@ export const App: React.FC<AppProps> = ({
       const res = await bridge.updatePreferences(patch);
       if (res.ok) {
         setPreferences(res.data);
+        controller.setGestureMode(res.data.gestureMode);
         controller.updateCalibration(res.data.calibration);
         visionAdapter.setAdaptiveRateEnabled?.(res.data.adaptiveFrameRate);
       }
@@ -486,6 +488,33 @@ export const App: React.FC<AppProps> = ({
     },
     [bridge, controller, showToast],
   );
+
+  // Handle 3-finger Save / Export / Clear gestures
+  useEffect(() => {
+    return controller.onSaveGesture((target) => {
+      if (target === 'both') {
+        setActiveDialog('clear-confirm');
+        return;
+      }
+
+      if (target === 'right') {
+        void handleSave();
+        return;
+      }
+
+      // target === 'left': Save project AND export PNG
+      void (async () => {
+        const saved = await handleSave();
+        if (!saved) return;
+        const doc = controller.getSnapshot().session.document;
+        await handleExportPng({
+          scale: 1,
+          preserveTransparency: doc.canvas.background === 'transparent',
+          suggestedFileName: `${doc.title.replace(/[^a-zA-Z0-9_-]+/g, '_') || 'doodlair'}.png`,
+        });
+      })();
+    });
+  }, [controller, handleSave, handleExportPng]);
 
   const handleFitView = useCallback(() => {
     const vp = viewportSizeRef.current;
@@ -674,6 +703,10 @@ export const App: React.FC<AppProps> = ({
           controller={controller}
           snapshot={snapshot}
           theme={preferences.theme}
+          cameraAsCanvas={preferences.cameraAsCanvas}
+          mirrored={preferences.calibration.mirrored}
+          cameraVideo={hiddenVideoRef.current}
+          cameraActive={cameraSnapshot.status === 'active'}
           onViewportSizeChange={handleViewportSizeChange}
         />
 
@@ -687,12 +720,15 @@ export const App: React.FC<AppProps> = ({
           />
 
           <GestureControlsPanel
+            gestureMode={snapshot.gestureMode}
             gestureState={snapshot.gestureState}
+            airSubMode={snapshot.airSubMode}
             airPaused={snapshot.airPaused}
             pinchRatio={livePinchRatio}
             cameraSnapshot={cameraSnapshot}
             cameraStream={cameraService.getStream()}
             showPreview={preferences.showCameraPreview}
+            cameraAsCanvas={preferences.cameraAsCanvas}
             mirrored={preferences.calibration.mirrored}
             onToggleCamera={() => {
               if (snapshot.gestureState === 'disabled') {
@@ -703,6 +739,9 @@ export const App: React.FC<AppProps> = ({
             }}
             onTogglePreview={() =>
               void persistPreferencePatch({ showCameraPreview: !preferences.showCameraPreview })
+            }
+            onToggleCameraAsCanvas={() =>
+              void persistPreferencePatch({ cameraAsCanvas: !preferences.cameraAsCanvas })
             }
             onToggleAirPause={() => controller.toggleAirPaused()}
             onOpenCameraSetup={() => setActiveDialog('camera-setup')}

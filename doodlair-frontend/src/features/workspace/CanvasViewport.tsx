@@ -1,15 +1,22 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import {
+  canvasToScreen,
   screenToCanvas,
+  type ActiveTool,
   type ApplicationController,
   type ApplicationSnapshot,
 } from '../../application/index.js';
 import { Canvas2DRenderer } from '../../rendering/index.js';
+import { AirSelectDock } from './AirSelectDock.js';
 
 export interface CanvasViewportProps {
   readonly controller: ApplicationController;
   readonly snapshot: ApplicationSnapshot;
   readonly theme: 'graphite' | 'light';
+  readonly cameraAsCanvas: boolean;
+  readonly mirrored: boolean;
+  readonly cameraVideo: HTMLVideoElement | null;
+  readonly cameraActive: boolean;
   readonly onViewportSizeChange: (width: number, height: number) => void;
 }
 
@@ -17,6 +24,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   controller,
   snapshot,
   theme,
+  cameraAsCanvas,
+  mirrored,
+  cameraVideo,
+  cameraActive,
   onViewportSizeChange,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -29,37 +40,61 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     lastY: 0,
   });
 
-  const latestSceneRef = useRef({ snapshot, theme });
-  latestSceneRef.current = { snapshot, theme };
+  const latestSceneRef = useRef({
+    snapshot,
+    theme,
+    cameraAsCanvas,
+    mirrored,
+    cameraVideo,
+  });
+  latestSceneRef.current = { snapshot, theme, cameraAsCanvas, mirrored, cameraVideo };
+
+  const renderCurrentFrame = useCallback(() => {
+    const container = containerRef.current;
+    const canvas = canvasRef.current;
+    if (!container || !canvas || !rendererRef.current) return;
+    const rect = container.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    const {
+      snapshot: s,
+      theme: t,
+      cameraAsCanvas: camCanvas,
+      mirrored: isMirrored,
+      cameraVideo: vid,
+    } = latestSceneRef.current;
+
+    rendererRef.current.render(canvas, rect.width, rect.height, window.devicePixelRatio || 1, {
+      document: s.session.document,
+      viewport: s.viewport,
+      activeStroke: s.activeStroke,
+      airCursor: s.airCursor,
+      gestureState: s.gestureState,
+      airSubMode: s.airSubMode,
+      airSaveTarget: s.airSaveTarget,
+      airSaveProgress: s.airSaveProgress,
+      brushColor: s.toolProperties.color,
+      brushSize: s.toolProperties.size,
+      cameraAsCanvas: camCanvas,
+      mirrored: isMirrored,
+      cameraVideo: vid,
+      theme: t,
+    });
+  }, []);
 
   useEffect(() => {
     if (!rendererRef.current) {
       rendererRef.current = new Canvas2DRenderer();
     }
     const container = containerRef.current;
-    const canvas = canvasRef.current;
-    if (!container || !canvas) return;
-
-    const renderNow = () => {
-      const rect = container.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-      const { snapshot: s, theme: t } = latestSceneRef.current;
-      rendererRef.current?.render(canvas, rect.width, rect.height, window.devicePixelRatio || 1, {
-        document: s.session.document,
-        viewport: s.viewport,
-        activeStroke: s.activeStroke,
-        airCursor: s.airCursor,
-        gestureState: s.gestureState,
-        theme: t,
-      });
-    };
+    if (!container) return;
 
     const observer = new ResizeObserver((entries) => {
       const entry = entries[0];
       if (!entry) return;
       const { width, height } = entry.contentRect;
       onViewportSizeChange(width, height);
-      renderNow();
+      renderCurrentFrame();
     });
     observer.observe(container);
 
@@ -68,34 +103,32 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       onViewportSizeChange(rect.width, rect.height);
     }
 
-    const frameId = requestAnimationFrame(renderNow);
+    const frameId = requestAnimationFrame(renderCurrentFrame);
     return () => {
       cancelAnimationFrame(frameId);
       observer.disconnect();
     };
-  }, [onViewportSizeChange]);
+  }, [onViewportSizeChange, renderCurrentFrame]);
 
+  // Continuous RAF loop when live Camera-as-Canvas video is active; single RAF otherwise
   useEffect(() => {
-    const container = containerRef.current;
-    const canvas = canvasRef.current;
-    if (!container || !canvas || !rendererRef.current) return;
-    const rect = container.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
+    if (cameraAsCanvas && cameraActive && cameraVideo) {
+      let rafId = 0;
+      const loop = () => {
+        renderCurrentFrame();
+        rafId = requestAnimationFrame(loop);
+      };
+      rafId = requestAnimationFrame(loop);
+      return () => cancelAnimationFrame(rafId);
+    }
 
-    const id = requestAnimationFrame(() => {
-      rendererRef.current?.render(canvas, rect.width, rect.height, window.devicePixelRatio || 1, {
-        document: snapshot.session.document,
-        viewport: snapshot.viewport,
-        activeStroke: snapshot.activeStroke,
-        airCursor: snapshot.airCursor,
-        gestureState: snapshot.gestureState,
-        theme,
-      });
-    });
+    const id = requestAnimationFrame(renderCurrentFrame);
     return () => cancelAnimationFrame(id);
-  }, [snapshot, theme]);
+  }, [snapshot, theme, cameraAsCanvas, cameraActive, cameraVideo, mirrored, renderCurrentFrame]);
 
-  const toLocalScreenPoint = (e: React.PointerEvent<HTMLCanvasElement> | React.WheelEvent<HTMLCanvasElement>) => {
+  const toLocalScreenPoint = (
+    e: React.PointerEvent<HTMLCanvasElement> | React.WheelEvent<HTMLCanvasElement>,
+  ) => {
     const rect = e.currentTarget.getBoundingClientRect();
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   };
@@ -183,8 +216,22 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         ? 'zoom-in'
         : 'crosshair';
 
+  const airCursorStagePoint =
+    snapshot.airCursor && snapshot.gestureState !== 'disabled' && snapshot.gestureState !== 'lost'
+      ? canvasToScreen(snapshot.airCursor, snapshot.viewport)
+      : null;
+
   return (
     <div ref={containerRef} className="canvas-stage">
+      <AirSelectDock
+        visible={snapshot.gestureState !== 'disabled' && snapshot.airSubMode === 'select'}
+        cursorStagePoint={airCursorStagePoint}
+        activeTool={snapshot.toolProperties.tool}
+        activeColor={snapshot.toolProperties.color}
+        onSelectColor={(color) => controller.setColor(color)}
+        onSelectTool={(tool: ActiveTool) => controller.setTool(tool)}
+      />
+
       <canvas
         ref={canvasRef}
         className="canvas-element"
