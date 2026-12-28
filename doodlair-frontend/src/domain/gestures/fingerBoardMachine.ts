@@ -23,10 +23,19 @@ import {
 import { computePinchRatio, getPointerLandmark } from './pinchMetrics.js';
 import { TimeAwareEmaFilter } from './pointerFilter.js';
 
-const POSTURE_STABILITY_MS = 80;
+const POSTURE_STABILITY_MS = 45;
+const RELEASE_DEBOUNCE_MS = 100;
+const LOSS_GRACE_MS = 180;
 const SAVE_HOLD_MS = 450;
 const SAVE_COOLDOWN_MS = 1600;
 const MAX_FRAME_GAP_MS = 450;
+
+const FULL_CAMERA_BOUNDS = {
+  minX: 0.03,
+  maxX: 0.97,
+  minY: 0.03,
+  maxY: 0.97,
+} as const;
 
 /**
  * Finger-count temporal state machine for Camera-as-Canvas mode:
@@ -35,6 +44,8 @@ const MAX_FRAME_GAP_MS = 450;
  * - 3 fingers: SAVE / CLEAR (Left = Save & Export, Right = Save Only, Both = Clear Canvas confirm)
  * - Open palm: ERASE mode (erases board artwork)
  * - Fist / neutral: lifts stroke without drawing
+ *
+ * Includes short grace & debounce windows so fast hand motion blur never cuts off strokes.
  */
 export class FingerBoardStateMachine {
   private state: GestureTrackingState = 'disabled';
@@ -47,11 +58,13 @@ export class FingerBoardStateMachine {
   private readonly pointerFilter = new TimeAwareEmaFilter();
   private lastValidTimestampMs: number | null = null;
   private lastWristAnchor: Point2D | null = null;
+  private lastMappedPoint: Point2D | null = null;
   private paused = false;
 
   private activeStrokeTool: StrokeTool | null = null;
   private candidatePosture: HandPosture = 'neutral';
   private candidateSinceMs: number | null = null;
+  private lostSinceMs: number | null = null;
 
   private saveCandidateTarget: SaveHandTarget | null = null;
   private saveHoldStartMs: number | null = null;
@@ -141,13 +154,25 @@ export class FingerBoardStateMachine {
     this.pointerFilter.reset();
     this.lastValidTimestampMs = null;
     this.lastWristAnchor = null;
+    this.lastMappedPoint = null;
     this.activeStrokeTool = null;
     this.airSubMode = 'neutral';
     this.candidatePosture = 'neutral';
     this.candidateSinceMs = null;
+    this.lostSinceMs = null;
     this.saveCandidateTarget = null;
     this.saveHoldStartMs = null;
     this.saveCooldownUntilMs = 0;
+  }
+
+  private getEffectiveProfile(): CalibrationProfile {
+    if (this.profile.calibratedAt !== null) {
+      return this.profile;
+    }
+    return {
+      ...this.profile,
+      bounds: FULL_CAMERA_BOUNDS,
+    };
   }
 
   private selectPrimaryHand(hands: readonly TrackedHand[]): TrackedHand | null {
@@ -217,6 +242,26 @@ export class FingerBoardStateMachine {
 
     const hand = this.selectPrimaryHand(frame.hands);
     if (!hand) {
+      // Grace window during active drawing/erasing so 1-3 motion-blurred frames don't cut strokes
+      if (this.activeStrokeTool !== null) {
+        if (this.lostSinceMs === null) {
+          this.lostSinceMs = frame.timestampMs;
+        }
+        if (frame.timestampMs - this.lostSinceMs <= LOSS_GRACE_MS) {
+          return {
+            state: this.state,
+            airSubMode: this.airSubMode,
+            pointer: this.lastMappedPoint,
+            outOfBounds: false,
+            pinchRatio: null,
+            armingProgress: 1,
+            saveTarget: null,
+            saveProgress: 0,
+            events,
+          };
+        }
+      }
+
       const prev = this.state;
       if (this.activeStrokeTool !== null) {
         events.push({ type: 'stroke-end', reason: 'tracking-lost', timestampMs: frame.timestampMs });
@@ -225,8 +270,10 @@ export class FingerBoardStateMachine {
       this.airSubMode = 'neutral';
       this.candidatePosture = 'neutral';
       this.candidateSinceMs = null;
+      this.lostSinceMs = null;
       this.saveCandidateTarget = null;
       this.saveHoldStartMs = null;
+      this.lastMappedPoint = null;
       this.pointerFilter.reset();
 
       if (prev === 'hover' || prev === 'arming' || prev === 'drawing') {
@@ -239,6 +286,8 @@ export class FingerBoardStateMachine {
       return this.emptyResult(events);
     }
 
+    // Valid hand present -> clear any transient loss grace timer
+    this.lostSinceMs = null;
     this.lastValidTimestampMs = frame.timestampMs;
     const wrist = hand.landmarks[LANDMARK_INDEX.WRIST]!;
     this.lastWristAnchor = { x: wrist.x, y: wrist.y };
@@ -258,10 +307,11 @@ export class FingerBoardStateMachine {
     );
     const mapped = mapNormalizedPointToCanvas(
       smoothed,
-      this.profile,
+      this.getEffectiveProfile(),
       this.canvasWidth,
       this.canvasHeight,
     );
+    this.lastMappedPoint = mapped.point;
     const pinchRatio = computePinchRatio(hand.landmarks);
 
     if (this.state === 'searching' || this.state === 'lost') {
@@ -351,7 +401,6 @@ export class FingerBoardStateMachine {
     this.saveCandidateTarget = null;
     this.saveHoldStartMs = null;
 
-    // Debounce posture switches slightly to avoid transient frame flickers
     if (posture !== this.candidatePosture) {
       this.candidatePosture = posture;
       this.candidateSinceMs = frame.timestampMs;
@@ -359,12 +408,33 @@ export class FingerBoardStateMachine {
 
     const postureStableMs = frame.timestampMs - (this.candidateSinceMs ?? frame.timestampMs);
 
-    // Neutral / 2-finger Select immediately closes active stroke
+    // Neutral / 2-finger Select close active stroke once sustained past debounce window
     if (posture === 'neutral' || posture === 'two-fingers') {
       if (this.activeStrokeTool !== null) {
+        // Hold stroke through brief 1-frame posture blur during fast hand movement
+        if (posture === 'neutral' && postureStableMs < RELEASE_DEBOUNCE_MS) {
+          events.push({
+            type: 'stroke-move',
+            canvasPoint: mapped.point,
+            pinchRatio,
+            timestampMs: frame.timestampMs,
+          });
+          return {
+            state: this.state,
+            airSubMode: this.airSubMode,
+            pointer: mapped.point,
+            outOfBounds: mapped.outOfBounds,
+            pinchRatio,
+            armingProgress: 1,
+            saveTarget: null,
+            saveProgress: 0,
+            events,
+          };
+        }
         events.push({ type: 'stroke-end', reason: 'release', timestampMs: frame.timestampMs });
         this.activeStrokeTool = null;
       }
+
       this.state = 'hover';
       this.airSubMode = posture === 'two-fingers' ? 'select' : 'neutral';
       events.push({
@@ -388,7 +458,7 @@ export class FingerBoardStateMachine {
       };
     }
 
-    // 1 finger -> DRAW (or brush), Open palm -> ERASE
+    // 1 finger -> DRAW, Open palm -> ERASE
     const desiredTool: StrokeTool = posture === 'open-palm' ? 'eraser' : 'brush';
     const desiredSubMode: AirSubMode = posture === 'open-palm' ? 'erase' : 'draw';
 

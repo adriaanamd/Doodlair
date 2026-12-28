@@ -128,9 +128,6 @@ export class Canvas2DRenderer {
     ctx.scale(viewport.zoom, viewport.zoom);
 
     const { width: cw, height: ch, background } = doc.canvas;
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
-    ctx.shadowBlur = 24 / viewport.zoom;
-    ctx.shadowOffsetY = 6 / viewport.zoom;
     ctx.fillStyle = hasLiveCameraBackground
       ? '#0b0d10'
       : background === 'transparent'

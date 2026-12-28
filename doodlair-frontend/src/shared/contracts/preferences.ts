@@ -77,7 +77,7 @@ export const DEFAULT_CALIBRATION_PROFILE: CalibrationProfile = {
   pinchEngageRatio: 0.32,
   pinchReleaseRatio: 0.46,
   armingDurationMs: 75,
-  smoothingFactor: 0.45,
+  smoothingFactor: 0.68,
   calibratedAt: null,
 };
 
