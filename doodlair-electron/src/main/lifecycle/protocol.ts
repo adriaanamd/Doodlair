@@ -47,6 +47,9 @@ export function resolveDistAssetPath(distDir: string, requestUrl: string): strin
   }
 
   let relPath = decodeURIComponent(parsed.pathname);
+  if (relPath.includes('..') || relPath.includes('\\')) {
+    return null;
+  }
   if (relPath === '/' || relPath === '') {
     relPath = '/index.html';
   }

@@ -24,7 +24,10 @@ export function buildCspHeader(isDev: boolean, devOrigin = 'http://localhost:517
 export function isAllowedAppOrigin(requestUrl: string, allowedOrigins: readonly string[]): boolean {
   try {
     const parsed = new URL(requestUrl);
-    return allowedOrigins.includes(parsed.origin);
+    // WHATWG URL returns "null" for custom schemes like doodlair://, so reconstruct scheme + host
+    const origin =
+      parsed.origin !== 'null' ? parsed.origin : `${parsed.protocol}//${parsed.host}`;
+    return allowedOrigins.includes(origin);
   } catch {
     return false;
   }

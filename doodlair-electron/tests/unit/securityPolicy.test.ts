@@ -33,7 +33,7 @@ describe('electron security policy, CSP, origin guard, and protocol resolution',
     expect(resolveDistAssetPath(dist, 'doodlair://app/mediapipe/wasm/vision_wasm_internal.wasm')).toBe(
       path.join(dist, 'mediapipe', 'wasm', 'vision_wasm_internal.wasm'),
     );
-    expect(resolveDistAssetPath(dist, 'doodlair://app/../../Windows/win.ini')).toBeNull();
+    expect(resolveDistAssetPath(dist, 'doodlair://app/%2e%2e/%2e%2e/Windows/win.ini')).toBeNull();
     expect(resolveDistAssetPath(dist, 'https://other/index.html')).toBeNull();
   });
 });
