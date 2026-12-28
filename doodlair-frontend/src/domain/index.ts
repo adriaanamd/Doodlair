@@ -8,3 +8,5 @@ export * from './gestures/pinchMetrics.js';
 export * from './gestures/pointerFilter.js';
 export * from './gestures/calibration.js';
 export * from './gestures/gestureStateMachine.js';
+export * from './gestures/fingerPosture.js';
+export * from './gestures/fingerBoardMachine.js';

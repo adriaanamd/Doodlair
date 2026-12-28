@@ -1,6 +1,7 @@
-import type { CalibrationProfile } from '../../shared/index.js';
+import type { CalibrationProfile, StrokeTool } from '../../shared/index.js';
 import type { Point2D } from '../documents/geometry.js';
 import { mapNormalizedPointToCanvas } from './calibration.js';
+import type { SaveHandTarget } from './fingerPosture.js';
 import {
   LANDMARK_INDEX,
   isValidTrackedHand,
@@ -20,6 +21,8 @@ export type GestureTrackingState =
   | 'lost'
   | 'error';
 
+export type AirSubMode = 'neutral' | 'draw' | 'select' | 'erase' | 'save-pending';
+
 export type GestureEvent =
   | { type: 'state-changed'; state: GestureTrackingState; reason?: string }
   | {
@@ -34,6 +37,7 @@ export type GestureEvent =
       type: 'stroke-begin';
       canvasPoint: Point2D;
       pinchRatio: number;
+      toolOverride?: StrokeTool;
       timestampMs: number;
     }
   | {
@@ -44,16 +48,24 @@ export type GestureEvent =
     }
   | {
       type: 'stroke-end';
-      reason: 'release' | 'tracking-lost' | 'disabled' | 'paused' | 'ambiguity';
+      reason: 'release' | 'tracking-lost' | 'disabled' | 'paused' | 'ambiguity' | 'mode-switch';
+      timestampMs: number;
+    }
+  | {
+      type: 'save-gesture';
+      target: SaveHandTarget;
       timestampMs: number;
     };
 
 export interface GestureFrameResult {
   readonly state: GestureTrackingState;
+  readonly airSubMode: AirSubMode;
   readonly pointer: Point2D | null;
   readonly outOfBounds: boolean;
   readonly pinchRatio: number | null;
   readonly armingProgress: number;
+  readonly saveTarget: SaveHandTarget | null;
+  readonly saveProgress: number;
   readonly events: readonly GestureEvent[];
 }
 
@@ -231,10 +243,13 @@ export class GestureStateMachine {
     ) {
       return {
         state: this.state,
+        airSubMode: 'neutral',
         pointer: null,
         outOfBounds: false,
         pinchRatio: null,
         armingProgress: 0,
+        saveTarget: null,
+        saveProgress: 0,
         events,
       };
     }
@@ -243,10 +258,13 @@ export class GestureStateMachine {
     if (this.lastValidTimestampMs !== null && frame.timestampMs < this.lastValidTimestampMs) {
       return {
         state: this.state,
+        airSubMode: 'neutral',
         pointer: null,
         outOfBounds: false,
         pinchRatio: null,
         armingProgress: 0,
+        saveTarget: null,
+        saveProgress: 0,
         events,
       };
     }
@@ -292,10 +310,13 @@ export class GestureStateMachine {
 
       return {
         state: this.state,
+        airSubMode: 'neutral',
         pointer: null,
         outOfBounds: false,
         pinchRatio: null,
         armingProgress: 0,
+        saveTarget: null,
+        saveProgress: 0,
         events,
       };
     }
@@ -338,10 +359,13 @@ export class GestureStateMachine {
       });
       return {
         state: this.state,
+        airSubMode: 'neutral',
         pointer: mapped.point,
         outOfBounds: mapped.outOfBounds,
         pinchRatio,
         armingProgress: 0,
+        saveTarget: null,
+        saveProgress: 0,
         events,
       };
     }
@@ -362,10 +386,13 @@ export class GestureStateMachine {
       });
       return {
         state: this.state,
+        airSubMode: 'neutral',
         pointer: mapped.point,
         outOfBounds: mapped.outOfBounds,
         pinchRatio,
         armingProgress: 0,
+        saveTarget: null,
+        saveProgress: 0,
         events,
       };
     }
@@ -391,10 +418,13 @@ export class GestureStateMachine {
         });
         return {
           state: this.state,
+          airSubMode: 'neutral',
           pointer: mapped.point,
           outOfBounds: mapped.outOfBounds,
           pinchRatio,
           armingProgress: 0,
+          saveTarget: null,
+          saveProgress: 0,
           events,
         };
       }
@@ -409,10 +439,13 @@ export class GestureStateMachine {
       });
       return {
         state: this.state,
+        airSubMode: 'neutral',
         pointer: mapped.point,
         outOfBounds: mapped.outOfBounds,
         pinchRatio,
         armingProgress: 0,
+        saveTarget: null,
+        saveProgress: 0,
         events,
       };
     }
@@ -433,10 +466,13 @@ export class GestureStateMachine {
         });
         return {
           state: this.state,
+          airSubMode: 'neutral',
           pointer: mapped.point,
           outOfBounds: mapped.outOfBounds,
           pinchRatio,
           armingProgress: 0,
+          saveTarget: null,
+          saveProgress: 0,
           events,
         };
       }
@@ -455,10 +491,13 @@ export class GestureStateMachine {
         });
         return {
           state: this.state,
+          airSubMode: 'draw',
           pointer: mapped.point,
           outOfBounds: mapped.outOfBounds,
           pinchRatio,
           armingProgress: 1,
+          saveTarget: null,
+          saveProgress: 0,
           events,
         };
       }
@@ -473,10 +512,13 @@ export class GestureStateMachine {
       });
       return {
         state: this.state,
+        airSubMode: 'neutral',
         pointer: mapped.point,
         outOfBounds: mapped.outOfBounds,
         pinchRatio,
         armingProgress: progress,
+        saveTarget: null,
+        saveProgress: 0,
         events,
       };
     }
@@ -496,10 +538,13 @@ export class GestureStateMachine {
       });
       return {
         state: this.state,
+        airSubMode: 'neutral',
         pointer: mapped.point,
         outOfBounds: mapped.outOfBounds,
         pinchRatio,
         armingProgress: 0,
+        saveTarget: null,
+        saveProgress: 0,
         events,
       };
     }
@@ -512,10 +557,13 @@ export class GestureStateMachine {
     });
     return {
       state: this.state,
+      airSubMode: 'draw',
       pointer: mapped.point,
       outOfBounds: mapped.outOfBounds,
       pinchRatio,
       armingProgress: 1,
+      saveTarget: null,
+      saveProgress: 0,
       events,
     };
   }
