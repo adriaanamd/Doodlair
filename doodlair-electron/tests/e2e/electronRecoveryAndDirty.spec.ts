@@ -31,7 +31,10 @@ test.describe('AT-06 / AT-12 Electron: Recovery draft persistence across app res
       }
 
       await page1.evaluate(async () => {
-        await window.__DOODLAIR_TEST_API__?.triggerAutosaveNow();
+        const g = globalThis as unknown as {
+          __DOODLAIR_TEST_API__?: { triggerAutosaveNow: () => Promise<void> };
+        };
+        await g.__DOODLAIR_TEST_API__?.triggerAutosaveNow();
       });
     } finally {
       await app1.close();
@@ -46,9 +49,14 @@ test.describe('AT-06 / AT-12 Electron: Recovery draft persistence across app res
       await expect(page2.getByRole('dialog', { name: 'Recover Unsaved Drafts' })).toBeVisible();
       await page2.getByRole('button', { name: 'Restore' }).first().click();
 
-      const opCount = await page2.evaluate(
-        () => window.__DOODLAIR_TEST_API__?.getSnapshot().session.document.operations.length ?? 0,
-      );
+      const opCount = await page2.evaluate(() => {
+        const g = globalThis as unknown as {
+          __DOODLAIR_TEST_API__?: {
+            getSnapshot: () => { session: { document: { operations: unknown[] } } };
+          };
+        };
+        return g.__DOODLAIR_TEST_API__?.getSnapshot().session.document.operations.length ?? 0;
+      });
       expect(opCount).toBe(1);
     } finally {
       await app2.close();

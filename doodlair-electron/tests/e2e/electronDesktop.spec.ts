@@ -26,11 +26,16 @@ test.describe('AT-07 / AT-12: Packaged Electron desktop security and offline lau
       await expect(page.getByText('Camera Disabled')).toBeVisible();
 
       // Verify sandbox isolation: Node & Electron internals must NOT exist in renderer
-      const sandboxCheck = await page.evaluate(() => ({
-        hasRequire: typeof (window as unknown as Record<string, unknown>)['require'] !== 'undefined',
-        hasProcess: typeof (window as unknown as Record<string, unknown>)['process'] !== 'undefined',
-        hasDesktopBridge: Boolean(window.doodlair?.isDesktop),
-      }));
+      const sandboxCheck = await page.evaluate(() => {
+        const g = globalThis as unknown as Record<string, unknown> & {
+          doodlair?: { isDesktop?: boolean };
+        };
+        return {
+          hasRequire: typeof g['require'] !== 'undefined',
+          hasProcess: typeof g['process'] !== 'undefined',
+          hasDesktopBridge: Boolean(g.doodlair?.isDesktop),
+        };
+      });
       expect(sandboxCheck).toEqual({
         hasRequire: false,
         hasProcess: false,
@@ -38,15 +43,25 @@ test.describe('AT-07 / AT-12: Packaged Electron desktop security and offline lau
       });
 
       // Verify offline model readiness & IPC preferences persistence
-      const versionRes = await page.evaluate(() => window.doodlair!.getAppVersion());
+      const versionRes = await page.evaluate(() => {
+        const g = globalThis as unknown as {
+          doodlair: { getAppVersion: () => Promise<{ ok: boolean; data: { offlineReady: boolean } }> };
+        };
+        return g.doodlair.getAppVersion();
+      });
       expect(versionRes.ok).toBe(true);
       if (versionRes.ok) {
         expect(versionRes.data.offlineReady).toBe(true);
       }
 
-      const prefUpdate = await page.evaluate(() =>
-        window.doodlair!.updatePreferences({ theme: 'light' }),
-      );
+      const prefUpdate = await page.evaluate(() => {
+        const g = globalThis as unknown as {
+          doodlair: {
+            updatePreferences: (p: { theme: string }) => Promise<{ ok: boolean; data: { theme: string } }>;
+          };
+        };
+        return g.doodlair.updatePreferences({ theme: 'light' });
+      });
       expect(prefUpdate.ok && prefUpdate.data.theme).toBe('light');
 
       // Draw a mouse stroke on canvas in real Electron Chromium
@@ -60,9 +75,14 @@ test.describe('AT-07 / AT-12: Packaged Electron desktop security and offline lau
         await page.mouse.up();
       }
 
-      const ops = await page.evaluate(
-        () => window.__DOODLAIR_TEST_API__?.getSnapshot().session.document.operations.length ?? 0,
-      );
+      const ops = await page.evaluate(() => {
+        const g = globalThis as unknown as {
+          __DOODLAIR_TEST_API__?: {
+            getSnapshot: () => { session: { document: { operations: unknown[] } } };
+          };
+        };
+        return g.__DOODLAIR_TEST_API__?.getSnapshot().session.document.operations.length ?? 0;
+      });
       expect(ops).toBe(1);
     } finally {
       await electronApp.close();
