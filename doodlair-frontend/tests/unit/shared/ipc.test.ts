@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  createWebFallbackBridge,
   ipcErr,
   ipcOk,
   PngExportOptionsSchema,
 } from '../../../src/shared/index.js';
+import { createWebFallbackBridge } from '../../../src/shared/contracts/webFallbackBridge.js';
 
 describe('shared IPC contracts & web fallback bridge', () => {
   it('creates typed ok and error envelopes', () => {
