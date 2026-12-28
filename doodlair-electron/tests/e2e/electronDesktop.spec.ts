@@ -8,7 +8,7 @@ test.describe('AT-07 / AT-12: Packaged Electron desktop security and offline lau
     const tempUserData = await fs.mkdtemp(path.join(os.tmpdir(), 'doodlair-e2e-userdata-'));
     const mainEntry = path.resolve(process.cwd(), 'dist-electron/main.cjs');
     const electronApp = await electron.launch({
-      args: [mainEntry, `--user-data-dir=${tempUserData}`],
+      args: [mainEntry, `--user-data-dir=${tempUserData}`, '--use-fake-device-for-media-stream'],
       env: {
         ...process.env,
         NODE_ENV: 'production',
@@ -84,6 +84,20 @@ test.describe('AT-07 / AT-12: Packaged Electron desktop security and offline lau
         return g.__DOODLAIR_TEST_API__?.getSnapshot().session.document.operations.length ?? 0;
       });
       expect(ops).toBe(1);
+
+      // Click Enable Camera and verify offline MediaPipe worker + WASM + model initialize cleanly
+      await page.getByRole('button', { name: 'Enable Camera' }).click();
+      await expect(page.getByRole('button', { name: 'Disable Camera' })).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(page.getByText(/Searching for Hand|Ready \(Hover\)/)).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(page.getByText(/Unable to start vision tracking/i)).toHaveCount(0);
+
+      // Disable camera cleanly
+      await page.getByRole('button', { name: 'Disable Camera' }).click();
+      await expect(page.getByText('Camera Disabled')).toBeVisible();
     } finally {
       await electronApp
         .evaluate(({ BrowserWindow }) => {
