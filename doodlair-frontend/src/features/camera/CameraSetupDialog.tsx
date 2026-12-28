@@ -83,26 +83,37 @@ export const CameraSetupDialog: React.FC<CameraSetupDialogProps> = ({
         hand-landmark tracking. Doodlair never records, uploads, or stores camera footage.
       </div>
 
-      <label className="field-row">
-        <span>Camera Device</span>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <select
-            className="select-input"
-            value={deviceChoice}
-            onChange={(e) => setDeviceChoice(e.target.value)}
+      <div className="field-row">
+        <span id="camera-device-label">Camera Device</span>
+        <div className="camera-device-picker" role="group" aria-labelledby="camera-device-label">
+          <button
+            type="button"
+            className="btn camera-device-option"
+            aria-pressed={deviceChoice === ''}
+            onClick={() => setDeviceChoice('')}
           >
-            <option value="">System Default Camera</option>
-            {cameraSnapshot.devices.map((d) => (
-              <option key={d.deviceId} value={d.deviceId}>
-                {d.label}
-              </option>
-            ))}
-          </select>
-          <button type="button" className="btn" onClick={() => void onRefreshDevices()}>
+            System Default Camera
+          </button>
+          {cameraSnapshot.devices.map((device) => (
+            <button
+              key={device.deviceId}
+              type="button"
+              className="btn camera-device-option"
+              aria-pressed={deviceChoice === device.deviceId}
+              onClick={() => setDeviceChoice(device.deviceId)}
+            >
+              {device.label}
+            </button>
+          ))}
+          <button
+            type="button"
+            className="btn camera-device-refresh"
+            onClick={() => void onRefreshDevices()}
+          >
             Refresh
           </button>
         </div>
-      </label>
+      </div>
 
       <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
         <input
