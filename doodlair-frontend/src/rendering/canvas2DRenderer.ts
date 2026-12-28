@@ -1,6 +1,6 @@
 import type { DoodlairDocumentV1, StrokeOperation } from '../shared/index.js';
 import type { AirCursorState, ViewportState } from '../application/index.js';
-import type { GestureTrackingState } from '../domain/index.js';
+import type { AirSubMode, GestureTrackingState, SaveHandTarget } from '../domain/index.js';
 import { rasterizeOperations, rasterizeStroke } from './strokeRasterizer.js';
 
 export interface RenderSceneInput {
@@ -9,6 +9,14 @@ export interface RenderSceneInput {
   readonly activeStroke: StrokeOperation | null;
   readonly airCursor: AirCursorState | null;
   readonly gestureState: GestureTrackingState;
+  readonly airSubMode?: AirSubMode;
+  readonly airSaveTarget?: SaveHandTarget | null;
+  readonly airSaveProgress?: number;
+  readonly brushColor?: string;
+  readonly brushSize?: number;
+  readonly cameraAsCanvas?: boolean;
+  readonly mirrored?: boolean;
+  readonly cameraVideo?: HTMLVideoElement | null;
   readonly theme: 'graphite' | 'light';
 }
 
@@ -87,8 +95,25 @@ export class Canvas2DRenderer {
     const ctx = displayCanvas.getContext('2d');
     if (!ctx) return;
 
-    const { document: doc, viewport, activeStroke, airCursor, gestureState, theme } = scene;
+    const {
+      document: doc,
+      viewport,
+      activeStroke,
+      airCursor,
+      gestureState,
+      airSubMode = 'neutral',
+      airSaveTarget = null,
+      airSaveProgress = 0,
+      brushColor = '#22d3ee',
+      brushSize = 8,
+      cameraAsCanvas = false,
+      mirrored = true,
+      cameraVideo = null,
+      theme,
+    } = scene;
     const artwork = this.rebuildArtworkIfDirty(doc);
+    const hasLiveCameraBackground =
+      cameraAsCanvas && cameraVideo !== null && cameraVideo.readyState >= 2;
 
     ctx.save();
     ctx.setTransform(safeDpr, 0, 0, safeDpr, 0, 0);
@@ -106,7 +131,11 @@ export class Canvas2DRenderer {
     ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
     ctx.shadowBlur = 24 / viewport.zoom;
     ctx.shadowOffsetY = 6 / viewport.zoom;
-    ctx.fillStyle = background === 'transparent' ? '#ffffff' : background;
+    ctx.fillStyle = hasLiveCameraBackground
+      ? '#0b0d10'
+      : background === 'transparent'
+        ? '#ffffff'
+        : background;
     ctx.fillRect(0, 0, cw, ch);
     ctx.restore();
 
@@ -118,7 +147,9 @@ export class Canvas2DRenderer {
     ctx.rect(0, 0, cw, ch);
     ctx.clip();
 
-    if (background === 'transparent') {
+    if (hasLiveCameraBackground && cameraVideo) {
+      this.drawCameraBackground(ctx, cameraVideo, cw, ch, mirrored);
+    } else if (background === 'transparent') {
       this.drawTransparencyCheckerboard(ctx, cw, ch);
     } else {
       ctx.fillStyle = background;
@@ -157,9 +188,41 @@ export class Canvas2DRenderer {
     if (airCursor && gestureState !== 'disabled' && gestureState !== 'lost') {
       const screenX = airCursor.x * viewport.zoom + viewport.panX;
       const screenY = airCursor.y * viewport.zoom + viewport.panY;
-      this.drawAirCursorOverlay(ctx, screenX, screenY, airCursor, gestureState);
+      this.drawAirCursorOverlay(ctx, screenX, screenY, {
+        cursor: airCursor,
+        state: gestureState,
+        subMode: airSubMode,
+        saveTarget: airSaveTarget,
+        saveProgress: airSaveProgress,
+        brushColor,
+        brushRadius: Math.max(10, (brushSize * viewport.zoom) / 2),
+      });
     }
 
+    ctx.restore();
+  }
+
+  private drawCameraBackground(
+    ctx: CanvasRenderingContext2D,
+    video: HTMLVideoElement,
+    cw: number,
+    ch: number,
+    mirrored: boolean,
+  ): void {
+    const vw = video.videoWidth || cw;
+    const vh = video.videoHeight || ch;
+    const scale = Math.max(cw / vw, ch / vh);
+    const drawW = vw * scale;
+    const drawH = vh * scale;
+    const offsetX = (cw - drawW) / 2;
+    const offsetY = (ch - drawH) / 2;
+
+    ctx.save();
+    if (mirrored) {
+      ctx.translate(cw, 0);
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(video, offsetX, offsetY, drawW, drawH);
     ctx.restore();
   }
 
@@ -185,23 +248,77 @@ export class Canvas2DRenderer {
     ctx: CanvasRenderingContext2D,
     x: number,
     y: number,
-    cursor: AirCursorState,
-    state: GestureTrackingState,
+    opts: {
+      cursor: AirCursorState;
+      state: GestureTrackingState;
+      subMode: AirSubMode;
+      saveTarget: SaveHandTarget | null;
+      saveProgress: number;
+      brushColor: string;
+      brushRadius: number;
+    },
   ): void {
+    const { cursor, state, subMode, saveTarget, saveProgress, brushColor, brushRadius } = opts;
     ctx.save();
-    const radius = state === 'drawing' ? 9 : 13;
+
+    if (subMode === 'erase') {
+      const r = Math.max(18, brushRadius);
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+      return;
+    }
+
+    if (subMode === 'save-pending') {
+      const r = 24;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * saveProgress);
+      ctx.strokeStyle = saveTarget === 'both' ? '#ef4444' : '#10b981';
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+
+      const label =
+        saveTarget === 'left'
+          ? 'Left: Save & Export'
+          : saveTarget === 'both'
+            ? 'Both: Clear Canvas?'
+            : 'Right: Save Only';
+      ctx.font = '600 12px "IBM Plex Sans", sans-serif';
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+      const width = ctx.measureText(label).width + 16;
+      ctx.fillRect(x - width / 2, y + 30, width, 24);
+      ctx.fillStyle = '#f8fafc';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, x, y + 42);
+      ctx.restore();
+      return;
+    }
+
+    const radius = subMode === 'select' ? 14 : state === 'drawing' ? 9 : 12;
     const strokeColor = cursor.outOfBounds
       ? '#f59e0b'
-      : state === 'drawing'
-        ? '#22d3ee'
-        : state === 'arming'
-          ? '#818cf8'
+      : subMode === 'select'
+        ? '#818cf8'
+        : state === 'drawing'
+          ? '#22d3ee'
           : '#38bdf8';
 
     ctx.beginPath();
     ctx.arc(x, y, radius, 0, Math.PI * 2);
     ctx.strokeStyle = strokeColor;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.2;
     ctx.stroke();
 
     if (state === 'arming' && cursor.armingProgress > 0) {
@@ -219,8 +336,8 @@ export class Canvas2DRenderer {
     }
 
     ctx.beginPath();
-    ctx.arc(x, y, 2.5, 0, Math.PI * 2);
-    ctx.fillStyle = strokeColor;
+    ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+    ctx.fillStyle = subMode === 'draw' ? brushColor : strokeColor;
     ctx.fill();
     ctx.restore();
   }
