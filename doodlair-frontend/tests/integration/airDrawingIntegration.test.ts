@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ApplicationController } from '../../../src/application/commands/applicationController.js';
-import { DeterministicReplayVisionAdapter } from '../../../src/vision/adapters/replayAdapter.js';
-import { buildPinchAndLossTrace } from '../../fixtures/landmarkFixtures.js';
+import { ApplicationController } from '../../src/application/commands/applicationController.js';
+import { DeterministicReplayVisionAdapter } from '../../src/vision/adapters/replayAdapter.js';
+import { buildPinchAndLossTrace } from '../fixtures/landmarkFixtures.js';
 
 describe('AT-03 integration: replay adapter -> gesture engine -> document operations', () => {
   it('creates two distinct strokes across tracking loss with no connecting bridge marks', async () => {

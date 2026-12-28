@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CALIBRATION_PROFILE } from '../../src/shared/index.js';
-import { GestureStateMachine } from '../../src/domain/index.js';
-import { buildTraceFrame } from '../fixtures/landmarkFixtures.js';
+import { DEFAULT_CALIBRATION_PROFILE } from '../../../src/shared/index.js';
+import { GestureStateMachine } from '../../../src/domain/index.js';
+import { buildTraceFrame } from '../../fixtures/landmarkFixtures.js';
 
 describe('performance micro-benchmark: gesture state machine throughput', () => {
   it('processes 5,000 landmark frames well within 16ms/frame budget', () => {

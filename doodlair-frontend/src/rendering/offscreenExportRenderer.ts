@@ -74,7 +74,15 @@ export async function renderDocumentToPngBytes(
     throw new Error('PNG encoding returned an empty image blob.');
   }
 
-  const buffer = await blob.arrayBuffer();
+  const buffer =
+    typeof blob.arrayBuffer === 'function'
+      ? await blob.arrayBuffer()
+      : await new Promise<ArrayBuffer>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result as ArrayBuffer);
+          reader.onerror = () => reject(reader.error ?? new Error('Failed to read PNG blob.'));
+          reader.readAsArrayBuffer(blob);
+        });
   return {
     bytes: new Uint8Array(buffer),
     width: targetWidth,
