@@ -63,7 +63,9 @@ describe('UI camera setup, gesture controls, and calibration wizard', () => {
       />,
     );
 
-    fireEvent.change(screen.getByLabelText('Camera Device'), { target: { value: 'cam-1' } });
+    const studioCam = screen.getByRole('button', { name: 'Studio Cam' });
+    fireEvent.click(studioCam);
+    expect(studioCam.getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: 'Enable Selected Camera' }));
     expect(onStart).toHaveBeenCalledWith('cam-1');
   });
