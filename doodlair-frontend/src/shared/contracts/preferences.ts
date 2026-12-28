@@ -4,6 +4,9 @@ import { MAX_RECENT_PROJECTS } from '../limits.js';
 export const ThemeModeSchema = z.enum(['graphite', 'light']);
 export type ThemeMode = z.infer<typeof ThemeModeSchema>;
 
+export const GestureModeSchema = z.enum(['finger-board', 'pinch']);
+export type GestureMode = z.infer<typeof GestureModeSchema>;
+
 export const DominantHandSchema = z.enum(['right', 'left']);
 export type DominantHand = z.infer<typeof DominantHandSchema>;
 
@@ -52,6 +55,8 @@ export const UserPreferencesSchema = z.object({
   theme: ThemeModeSchema,
   preferredCameraId: z.string().max(256).nullable(),
   showCameraPreview: z.boolean(),
+  cameraAsCanvas: z.boolean(),
+  gestureMode: GestureModeSchema,
   enableDiagnostics: z.boolean(),
   adaptiveFrameRate: z.boolean(),
   calibration: CalibrationProfileSchema,
@@ -80,6 +85,8 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   theme: 'graphite',
   preferredCameraId: null,
   showCameraPreview: true,
+  cameraAsCanvas: true,
+  gestureMode: 'finger-board',
   enableDiagnostics: false,
   adaptiveFrameRate: true,
   calibration: DEFAULT_CALIBRATION_PROFILE,
@@ -103,6 +110,8 @@ export function parsePreferencesWithFallback(raw: unknown): {
   const theme = ThemeModeSchema.safeParse(record['theme']);
   const preferredCameraId = z.string().max(256).nullable().safeParse(record['preferredCameraId']);
   const showCameraPreview = z.boolean().safeParse(record['showCameraPreview']);
+  const cameraAsCanvas = z.boolean().safeParse(record['cameraAsCanvas']);
+  const gestureMode = GestureModeSchema.safeParse(record['gestureMode']);
   const enableDiagnostics = z.boolean().safeParse(record['enableDiagnostics']);
   const adaptiveFrameRate = z.boolean().safeParse(record['adaptiveFrameRate']);
   const calibration = CalibrationProfileSchema.safeParse(record['calibration']);
@@ -120,6 +129,10 @@ export function parsePreferencesWithFallback(raw: unknown): {
       showCameraPreview: showCameraPreview.success
         ? showCameraPreview.data
         : DEFAULT_PREFERENCES.showCameraPreview,
+      cameraAsCanvas: cameraAsCanvas.success
+        ? cameraAsCanvas.data
+        : DEFAULT_PREFERENCES.cameraAsCanvas,
+      gestureMode: gestureMode.success ? gestureMode.data : DEFAULT_PREFERENCES.gestureMode,
       enableDiagnostics: enableDiagnostics.success
         ? enableDiagnostics.data
         : DEFAULT_PREFERENCES.enableDiagnostics,
