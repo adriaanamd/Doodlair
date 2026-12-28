@@ -6,7 +6,7 @@ import { _electron as electron, expect, test } from '@playwright/test';
 test.describe('AT-07 / AT-12: Packaged Electron desktop security and offline launch', () => {
   test('launches sandboxed Electron window from doodlair://app with camera disabled and working IPC', async () => {
     const tempUserData = await fs.mkdtemp(path.join(os.tmpdir(), 'doodlair-e2e-userdata-'));
-    const mainEntry = path.resolve(import.meta.dirname, '../../dist-electron/main.cjs');
+    const mainEntry = path.resolve(process.cwd(), 'dist-electron/main.cjs');
     const electronApp = await electron.launch({
       args: [mainEntry, `--user-data-dir=${tempUserData}`],
       env: {
