@@ -9,10 +9,16 @@ export const LANDMARK_INDEX = {
   INDEX_DIP: 7,
   INDEX_TIP: 8,
   MIDDLE_MCP: 9,
+  MIDDLE_PIP: 10,
+  MIDDLE_DIP: 11,
   MIDDLE_TIP: 12,
   RING_MCP: 13,
+  RING_PIP: 14,
+  RING_DIP: 15,
   RING_TIP: 16,
   PINKY_MCP: 17,
+  PINKY_PIP: 18,
+  PINKY_DIP: 19,
   PINKY_TIP: 20,
 } as const;
 
