@@ -446,6 +446,7 @@ export class ApplicationController {
         x: result.pointer.x,
         y: result.pointer.y,
         outOfBounds: result.outOfBounds,
+        speedClamped: result.speedClamped,
         armingProgress: result.armingProgress,
       };
     } else if (result.state === 'lost' || result.state === 'searching' || result.state === 'disabled') {
@@ -487,6 +488,7 @@ export class ApplicationController {
               y: ev.canvasPoint.y,
               t: ev.timestampMs,
             },
+            minStepDistance: 3.5,
           });
         }
       } else if (ev.type === 'stroke-move') {

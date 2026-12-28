@@ -304,6 +304,7 @@ export class FingerBoardStateMachine {
       rawAnchor,
       frame.timestampMs,
       this.profile.smoothingFactor,
+      this.activeStrokeTool !== null ? undefined : null,
     );
     const mapped = mapNormalizedPointToCanvas(
       smoothed,
@@ -530,6 +531,7 @@ export class FingerBoardStateMachine {
       airSubMode: this.airSubMode,
       pointer: mapped.point,
       outOfBounds: mapped.outOfBounds,
+      speedClamped: this.pointerFilter.wasSpeedClamped(),
       pinchRatio,
       armingProgress: 1,
       saveTarget: null,

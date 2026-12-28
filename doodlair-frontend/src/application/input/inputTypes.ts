@@ -29,5 +29,6 @@ export interface AirCursorState {
   readonly x: number;
   readonly y: number;
   readonly outOfBounds: boolean;
+  readonly speedClamped?: boolean;
   readonly armingProgress: number;
 }

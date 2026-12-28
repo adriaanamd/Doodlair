@@ -62,6 +62,7 @@ export interface GestureFrameResult {
   readonly airSubMode: AirSubMode;
   readonly pointer: Point2D | null;
   readonly outOfBounds: boolean;
+  readonly speedClamped?: boolean;
   readonly pinchRatio: number | null;
   readonly armingProgress: number;
   readonly saveTarget: SaveHandTarget | null;
@@ -331,6 +332,7 @@ export class GestureStateMachine {
       rawPointer,
       frame.timestampMs,
       this.profile.smoothingFactor,
+      this.state === 'drawing' ? undefined : null,
     );
     const mapped = mapNormalizedPointToCanvas(
       smoothedNorm,

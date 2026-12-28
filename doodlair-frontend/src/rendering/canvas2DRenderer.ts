@@ -304,19 +304,30 @@ export class Canvas2DRenderer {
     }
 
     const radius = subMode === 'select' ? 14 : state === 'drawing' ? 9 : 12;
-    const strokeColor = cursor.outOfBounds
-      ? '#f59e0b'
-      : subMode === 'select'
-        ? '#818cf8'
-        : state === 'drawing'
-          ? '#22d3ee'
-          : '#38bdf8';
+    const strokeColor =
+      cursor.outOfBounds || cursor.speedClamped
+        ? '#f59e0b'
+        : subMode === 'select'
+          ? '#818cf8'
+          : state === 'drawing'
+            ? '#22d3ee'
+            : '#38bdf8';
 
     ctx.beginPath();
     ctx.arc(x, y, radius, 0, Math.PI * 2);
     ctx.strokeStyle = strokeColor;
     ctx.lineWidth = 2.2;
     ctx.stroke();
+
+    if (cursor.speedClamped) {
+      ctx.font = '600 11px "IBM Plex Sans", sans-serif';
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.fillRect(x - 62, y + 18, 124, 20);
+      ctx.fillStyle = '#fbbf24';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('Move slightly slower', x, y + 28);
+    }
 
     if (state === 'arming' && cursor.armingProgress > 0) {
       ctx.beginPath();

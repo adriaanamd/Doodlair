@@ -110,4 +110,26 @@ describe('gesture FingerBoardStateMachine', () => {
       timestampMs: 2900,
     });
   });
+
+  it('caps sudden whip velocity while actively drawing and signals speedClamped', () => {
+    const fsm = new FingerBoardStateMachine({
+      profile: DEFAULT_CALIBRATION_PROFILE,
+      canvasWidth: 1920,
+      canvasHeight: 1080,
+    });
+    const token = fsm.enable();
+    fsm.markReady();
+
+    fsm.processFrame(buildPostureFrame(100, token, [{ posture: 'one-finger', pointerX: 0.4, pointerY: 0.5 }]));
+    const begin = fsm.processFrame(
+      buildPostureFrame(160, token, [{ posture: 'one-finger', pointerX: 0.42, pointerY: 0.5 }]),
+    );
+    expect(begin.state).toBe('drawing');
+
+    // Sudden 0.5 jump in 20ms (= 25 units/s) while drawing must trigger speed clamp
+    const spiked = fsm.processFrame(
+      buildPostureFrame(180, token, [{ posture: 'one-finger', pointerX: 0.92, pointerY: 0.5 }]),
+    );
+    expect(spiked.speedClamped).toBe(true);
+  });
 });
