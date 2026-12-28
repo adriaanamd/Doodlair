@@ -8,7 +8,7 @@ import './ui/styles/workspace.css';
 
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { App } from './ui/App.js';
+import { App } from './app/App.js';
 
 const rootEl = document.getElementById('root');
 if (!rootEl) {

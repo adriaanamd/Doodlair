@@ -46,7 +46,7 @@ import { WelcomeModal } from '../features/workspace/WelcomeModal.js';
 import { CanvasViewport } from '../features/workspace/CanvasViewport.js';
 import { BottomStatusBar } from '../features/workspace/BottomStatusBar.js';
 import { ToolPropertiesPanel } from '../features/workspace/ToolPropertiesPanel.js';
-import { getDesktopBridge } from './bridgeClient.js';
+import { getDesktopBridge } from '../ui/bridgeClient.js';
 
 type ActiveDialog =
   | 'none'
