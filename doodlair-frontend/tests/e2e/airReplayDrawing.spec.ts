@@ -5,6 +5,12 @@ test.describe('AT-03: Deterministic air-gesture replay drawing', () => {
   test('replays pinch/loss/reacquire landmark trace without creating bridge strokes', async ({ page }) => {
     await page.goto('/');
 
+    // Switch to Classic Pinch mode for deterministic pinch trace fixture
+    await page.getByRole('button', { name: 'Tools' }).click();
+    await page.getByRole('menuitem', { name: /Settings/i }).click();
+    await page.getByLabel('Air Gesture Mode').selectOption('pinch');
+    await page.getByRole('button', { name: 'Save Settings' }).click();
+
     const result = await page.evaluate(async () => {
       const api = window.__DOODLAIR_TEST_API__;
       if (!api) throw new Error('Test API missing');

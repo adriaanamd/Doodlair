@@ -12,7 +12,9 @@ describe('UI camera setup, gesture controls, and calibration wizard', () => {
     const onToggle = vi.fn();
     render(
       <GestureControlsPanel
+        gestureMode="finger-board"
         gestureState="disabled"
+        airSubMode="neutral"
         airPaused={false}
         pinchRatio={null}
         cameraSnapshot={{
@@ -23,9 +25,11 @@ describe('UI camera setup, gesture controls, and calibration wizard', () => {
         }}
         cameraStream={null}
         showPreview={true}
+        cameraAsCanvas={true}
         mirrored={true}
         onToggleCamera={onToggle}
         onTogglePreview={vi.fn()}
+        onToggleCameraAsCanvas={vi.fn()}
         onToggleAirPause={vi.fn()}
         onOpenCameraSetup={vi.fn()}
         onOpenCalibration={vi.fn()}

@@ -5,7 +5,7 @@ import { buildPinchAndLossTrace } from '../fixtures/landmarkFixtures.js';
 
 describe('AT-03 integration: replay adapter -> gesture engine -> document operations', () => {
   it('creates two distinct strokes across tracking loss with no connecting bridge marks', async () => {
-    const controller = new ApplicationController();
+    const controller = new ApplicationController({ gestureMode: 'pinch' });
     const adapter = new DeterministicReplayVisionAdapter();
     await adapter.initialize();
 
