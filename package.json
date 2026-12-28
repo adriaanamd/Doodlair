@@ -1,0 +1,38 @@
+{
+  "name": "doodlair",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Doodlair — Offline-first desktop air-drawing and digital studio",
+  "workspaces": [
+    "doodlair-frontend",
+    "doodlair-electron"
+  ],
+  "scripts": {
+    "dev:frontend": "npm --workspace=doodlair-frontend run dev",
+    "dev:electron": "npm --workspace=doodlair-electron run dev",
+    "build:frontend": "npm --workspace=doodlair-frontend run build",
+    "build:electron": "npm --workspace=doodlair-electron run build",
+    "build": "npm run build:frontend && npm run build:electron",
+    "typecheck": "npm --workspace=doodlair-frontend run typecheck && npm --workspace=doodlair-electron run typecheck",
+    "lint": "eslint .",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,cjs,json,css,md}\"",
+    "check:boundaries": "node scripts/check-boundaries.mjs",
+    "check:offline": "node scripts/verify-offline.mjs",
+    "assets:sync": "node scripts/sync-mediapipe-assets.mjs",
+    "test:unit": "npm --workspace=doodlair-frontend run test && npm --workspace=doodlair-electron run test",
+    "test:coverage": "npm --workspace=doodlair-frontend run test:coverage && npm --workspace=doodlair-electron run test:coverage",
+    "test:e2e": "npm --workspace=doodlair-frontend run test:e2e",
+    "test:e2e:electron": "npm --workspace=doodlair-electron run test:e2e",
+    "package:win": "npm run assets:sync && npm run build && npm --workspace=doodlair-electron run package:win"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "eslint": "^9.39.0",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "eslint-plugin-react-refresh": "^0.4.20",
+    "globals": "^20.0.0",
+    "prettier": "^3.6.2",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.46.0"
+  }
+}
