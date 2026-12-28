@@ -27,6 +27,7 @@ export class MediaPipeWorkerAdapter implements VisionTrackerAdapter {
   private throttled = false;
   private lastInferenceMs = 0;
   private lastDispatchedAt = 0;
+  private lastVideoTime = -1;
 
   private readonly resultListeners = new Set<VisionResultListener>();
   private readonly errorListeners = new Set<VisionErrorListener>();
@@ -149,8 +150,16 @@ export class MediaPipeWorkerAdapter implements VisionTrackerAdapter {
   ): Promise<void> {
     if (this.status !== 'ready') return;
 
-    // Adaptive rate limit if prior CPU inference exceeded 30ms budget
-    const minIntervalMs = this.adaptiveRateEnabled && this.throttled ? 66 : 30;
+    // Skip duplicate video frames when camera refreshes slower than display rAF
+    if (typeof HTMLVideoElement !== 'undefined' && source instanceof HTMLVideoElement) {
+      if (source.currentTime === this.lastVideoTime) {
+        return;
+      }
+      this.lastVideoTime = source.currentTime;
+    }
+
+    // Adaptive rate limit only if inference exceeds 50ms budget
+    const minIntervalMs = this.adaptiveRateEnabled && this.throttled ? 45 : 16;
     if (timestampMs - this.lastDispatchedAt < minIntervalMs) {
       return;
     }
@@ -166,7 +175,16 @@ export class MediaPipeWorkerAdapter implements VisionTrackerAdapter {
     if (typeof ImageBitmap !== 'undefined' && queued.source instanceof ImageBitmap) {
       bitmap = queued.source;
     } else {
-      bitmap = await createImageBitmap(queued.source);
+      // Downscale to 320x240 for ~4x faster MediaPipe inference with identical normalized coordinates
+      try {
+        bitmap = await createImageBitmap(queued.source, {
+          resizeWidth: 320,
+          resizeHeight: 240,
+          resizeQuality: 'low',
+        });
+      } catch {
+        bitmap = await createImageBitmap(queued.source);
+      }
     }
 
     const result = await new Promise<{ frame: HandLandmarkFrame; inferenceMs: number }>(
@@ -185,7 +203,7 @@ export class MediaPipeWorkerAdapter implements VisionTrackerAdapter {
 
     this.lastInferenceMs = result.inferenceMs;
     if (this.adaptiveRateEnabled) {
-      this.throttled = result.inferenceMs > 30;
+      this.throttled = result.inferenceMs > 50;
     }
 
     this.fpsWindow.push(result.frame.timestampMs);

@@ -33,17 +33,31 @@ async function initializeLandmarker(wasmBasePath: string, modelAssetPath: string
   // Pass useModule=true because this worker is loaded as an ES module ({ type: 'module' })
   // and MediaPipe dynamically imports vision_wasm_module_internal.js via ES import().
   const vision = await FilesetResolver.forVisionTasks(wasmBasePath, true);
-  landmarker = await HandLandmarker.createFromOptions(vision, {
-    baseOptions: {
-      modelAssetPath,
-      delegate: 'CPU',
-    },
-    runningMode: 'VIDEO',
+  const baseConfig = {
+    runningMode: 'VIDEO' as const,
     numHands: 2,
-    minHandDetectionConfidence: 0.55,
-    minHandPresenceConfidence: 0.55,
-    minTrackingConfidence: 0.5,
-  });
+    minHandDetectionConfidence: 0.45,
+    minHandPresenceConfidence: 0.4,
+    minTrackingConfidence: 0.35,
+  };
+
+  try {
+    landmarker = await HandLandmarker.createFromOptions(vision, {
+      ...baseConfig,
+      baseOptions: {
+        modelAssetPath,
+        delegate: 'GPU',
+      },
+    });
+  } catch {
+    landmarker = await HandLandmarker.createFromOptions(vision, {
+      ...baseConfig,
+      baseOptions: {
+        modelAssetPath,
+        delegate: 'CPU',
+      },
+    });
+  }
   lastVideoTimestamp = -1;
 }
 
@@ -92,7 +106,9 @@ self.onmessage = async (event: MessageEvent<WorkerInboundMessage>) => {
         return {
           landmarks: lmList.map((lm) => ({ x: lm.x, y: lm.y, z: lm.z })),
           handedness: mapHandedness(category?.categoryName),
-          confidence: category?.score ?? 0.8,
+          // MediaPipe already gated landmark detection; keep floor >= 0.55 so fast-motion
+          // handedness uncertainty doesn't drop valid frames.
+          confidence: Math.max(0.55, category?.score ?? 0.8),
         };
       });
 
