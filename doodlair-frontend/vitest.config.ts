@@ -21,7 +21,14 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text', 'json-summary', 'lcov'],
       include: ['src/**/*.{ts,tsx}'],
-      exclude: ['src/vision/workers/**', 'src/main.tsx', 'src/**/*.d.ts'],
+      exclude: [
+        'src/vision/workers/**',
+        'src/main.tsx',
+        'src/**/*.d.ts',
+        'src/**/index.ts',
+        'src/vision/types.ts',
+        'src/shared/contracts/bridge.ts',
+      ],
     },
   },
 });
