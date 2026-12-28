@@ -7,21 +7,26 @@ import {
   type CalibrationProfile,
   type CanvasBackground,
   type DoodlairDocumentV1,
+  type GestureMode,
   type StrokeOperation,
 } from '../../shared/index.js';
 import {
   AddStrokeCommand,
   ClearCanvasCommand,
+  FingerBoardStateMachine,
   GestureStateMachine,
   HistoryStack,
   StrokeBuilder,
   clamp,
   createDocumentSession,
   createNewDocument,
+  type AirSubMode,
   type DocumentSession,
   type GestureFrameResult,
   type GestureTrackingState,
   type HandLandmarkFrame,
+  type Point2D,
+  type SaveHandTarget,
 } from '../../domain/index.js';
 import { InputRouter } from '../input/inputRouter.js';
 import {
@@ -57,9 +62,13 @@ export interface ApplicationSnapshot {
   readonly activeWriter: InputSource | null;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
+  readonly gestureMode: GestureMode;
   readonly gestureState: GestureTrackingState;
+  readonly airSubMode: AirSubMode;
   readonly airPaused: boolean;
   readonly airCursor: AirCursorState | null;
+  readonly airSaveTarget: SaveHandTarget | null;
+  readonly airSaveProgress: number;
   readonly modalSuspended: boolean;
   readonly diagnostics: DiagnosticsSnapshot;
 }
@@ -83,12 +92,19 @@ export class ApplicationController {
   private session: DocumentSession;
   private readonly history = new HistoryStack();
   private readonly inputRouter = new InputRouter();
-  private readonly gestureMachine: GestureStateMachine;
+  private readonly pinchMachine: GestureStateMachine;
+  private readonly fingerBoardMachine: FingerBoardStateMachine;
+  private gestureMode: GestureMode;
 
   private toolProperties: ToolProperties = { ...DEFAULT_TOOL_PROPERTIES };
   private viewport: ViewportState = { ...DEFAULT_VIEWPORT_STATE };
   private activeStrokeBuilder: StrokeBuilder | null = null;
+  private lastAirPanPoint: Point2D | null = null;
   private airCursor: AirCursorState | null = null;
+  private airSubMode: AirSubMode = 'neutral';
+  private airSaveTarget: SaveHandTarget | null = null;
+  private airSaveProgress = 0;
+
   private diagnostics: DiagnosticsSnapshot = {
     adapterMode: 'none',
     processedFps: 0,
@@ -99,25 +115,44 @@ export class ApplicationController {
   };
 
   private readonly listeners = new Set<(snapshot: ApplicationSnapshot) => void>();
+  private readonly saveGestureListeners = new Set<(target: SaveHandTarget) => void>();
 
   constructor(options?: {
     initialDocument?: DoodlairDocumentV1;
     calibration?: CalibrationProfile;
+    gestureMode?: GestureMode;
   }) {
     const doc =
       options?.initialDocument ??
       createNewDocument({ title: 'Untitled Sketch', width: 1920, height: 1080, background: '#ffffff' });
     this.session = createDocumentSession(doc);
-    this.gestureMachine = new GestureStateMachine({
-      profile: options?.calibration ?? DEFAULT_CALIBRATION_PROFILE,
+    this.gestureMode = options?.gestureMode ?? 'finger-board';
+
+    const calibration = options?.calibration ?? DEFAULT_CALIBRATION_PROFILE;
+    this.pinchMachine = new GestureStateMachine({
+      profile: calibration,
+      canvasWidth: doc.canvas.width,
+      canvasHeight: doc.canvas.height,
+    });
+    this.fingerBoardMachine = new FingerBoardStateMachine({
+      profile: calibration,
       canvasWidth: doc.canvas.width,
       canvasHeight: doc.canvas.height,
     });
   }
 
+  private getActiveGestureMachine(): GestureStateMachine | FingerBoardStateMachine {
+    return this.gestureMode === 'finger-board' ? this.fingerBoardMachine : this.pinchMachine;
+  }
+
   subscribe(listener: (snapshot: ApplicationSnapshot) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  onSaveGesture(listener: (target: SaveHandTarget) => void): () => void {
+    this.saveGestureListeners.add(listener);
+    return () => this.saveGestureListeners.delete(listener);
   }
 
   private emit(): void {
@@ -128,6 +163,7 @@ export class ApplicationController {
   }
 
   getSnapshot(): ApplicationSnapshot {
+    const machine = this.getActiveGestureMachine();
     return {
       session: this.session,
       toolProperties: this.toolProperties,
@@ -136,12 +172,28 @@ export class ApplicationController {
       activeWriter: this.inputRouter.getActiveWriter(),
       canUndo: this.history.canUndo(),
       canRedo: this.history.canRedo(),
-      gestureState: this.gestureMachine.getState(),
-      airPaused: this.gestureMachine.isPaused(),
+      gestureMode: this.gestureMode,
+      gestureState: machine.getState(),
+      airSubMode: this.airSubMode,
+      airPaused: machine.isPaused(),
       airCursor: this.airCursor,
+      airSaveTarget: this.airSaveTarget,
+      airSaveProgress: this.airSaveProgress,
       modalSuspended: this.inputRouter.isModalSuspended(),
       diagnostics: this.diagnostics,
     };
+  }
+
+  setGestureMode(mode: GestureMode): void {
+    if (this.gestureMode === mode) return;
+    const wasEnabled = this.getActiveGestureMachine().getState() !== 'disabled';
+    this.disableGestureTracking();
+    this.gestureMode = mode;
+    if (wasEnabled) {
+      this.enableGestureTracking();
+      this.markGestureReady();
+    }
+    this.emit();
   }
 
   newDocument(params: {
@@ -154,7 +206,8 @@ export class ApplicationController {
     const doc = createNewDocument(params);
     this.session = createDocumentSession(doc);
     this.history.clear();
-    this.gestureMachine.updateCanvasSize(doc.canvas.width, doc.canvas.height);
+    this.pinchMachine.updateCanvasSize(doc.canvas.width, doc.canvas.height);
+    this.fingerBoardMachine.updateCanvasSize(doc.canvas.width, doc.canvas.height);
     this.emit();
   }
 
@@ -170,7 +223,8 @@ export class ApplicationController {
       lastSavedAt: meta.dirty ? null : new Date().toISOString(),
     });
     this.history.clear();
-    this.gestureMachine.updateCanvasSize(document.canvas.width, document.canvas.height);
+    this.pinchMachine.updateCanvasSize(document.canvas.width, document.canvas.height);
+    this.fingerBoardMachine.updateCanvasSize(document.canvas.width, document.canvas.height);
     this.emit();
   }
 
@@ -239,22 +293,27 @@ export class ApplicationController {
     if (interrupted !== null && this.activeStrokeBuilder) {
       this.commitActiveStroke();
     }
+    this.lastAirPanPoint = null;
     this.emit();
   }
 
   updateCalibration(profile: CalibrationProfile): void {
-    this.gestureMachine.updateCalibration(profile);
+    this.pinchMachine.updateCalibration(profile);
+    this.fingerBoardMachine.updateCalibration(profile);
   }
 
   enableGestureTracking(): number {
-    const token = this.gestureMachine.enable();
     this.airCursor = null;
+    this.airSubMode = 'neutral';
+    this.airSaveTarget = null;
+    this.airSaveProgress = 0;
+    const token = this.getActiveGestureMachine().enable();
     this.emit();
     return token;
   }
 
   markGestureReady(): void {
-    this.gestureMachine.markReady();
+    this.getActiveGestureMachine().markReady();
     this.emit();
   }
 
@@ -263,28 +322,38 @@ export class ApplicationController {
       this.commitActiveStroke();
       this.inputRouter.endStroke('air');
     }
-    this.gestureMachine.markError();
+    this.getActiveGestureMachine().markError();
     this.airCursor = null;
+    this.airSubMode = 'neutral';
+    this.airSaveTarget = null;
+    this.airSaveProgress = 0;
+    this.lastAirPanPoint = null;
     this.emit();
   }
 
   disableGestureTracking(): void {
-    const events = this.gestureMachine.disable(performance.now());
+    const events = this.getActiveGestureMachine().disable(performance.now());
     if (events.some((e) => e.type === 'stroke-end') && this.inputRouter.getActiveWriter() === 'air') {
       this.commitActiveStroke();
       this.inputRouter.endStroke('air');
     }
     this.airCursor = null;
+    this.airSubMode = 'neutral';
+    this.airSaveTarget = null;
+    this.airSaveProgress = 0;
+    this.lastAirPanPoint = null;
     this.emit();
   }
 
   toggleAirPaused(): boolean {
-    const nextPaused = !this.gestureMachine.isPaused();
-    const events = this.gestureMachine.setPaused(nextPaused, performance.now());
+    const machine = this.getActiveGestureMachine();
+    const nextPaused = !machine.isPaused();
+    const events = machine.setPaused(nextPaused, performance.now());
     if (events.some((e) => e.type === 'stroke-end') && this.inputRouter.getActiveWriter() === 'air') {
       this.commitActiveStroke();
       this.inputRouter.endStroke('air');
     }
+    this.lastAirPanPoint = null;
     this.emit();
     return nextPaused;
   }
@@ -367,7 +436,10 @@ export class ApplicationController {
       };
     }
 
-    const result = this.gestureMachine.processFrame(frame);
+    const result = this.getActiveGestureMachine().processFrame(frame);
+    this.airSubMode = result.airSubMode;
+    this.airSaveTarget = result.saveTarget;
+    this.airSaveProgress = result.saveProgress;
 
     if (result.pointer) {
       this.airCursor = {
@@ -378,20 +450,37 @@ export class ApplicationController {
       };
     } else if (result.state === 'lost' || result.state === 'searching' || result.state === 'disabled') {
       this.airCursor = null;
+      this.lastAirPanPoint = null;
     }
 
-    const strokeTool = this.toolProperties.tool === 'eraser' ? 'eraser' : 'brush';
+    let triggeredSaveTarget: SaveHandTarget | null = null;
 
     for (const ev of result.events) {
       if (ev.type === 'stroke-begin') {
-        if (this.inputRouter.beginStroke('air')) {
+        // When user selected Hand tool in 2-finger Select mode, 1-finger DRAW pans viewport;
+        // Open-palm ERASE always erases regardless of selected tool.
+        if (
+          ev.toolOverride !== 'eraser' &&
+          this.toolProperties.tool === 'hand' &&
+          !this.inputRouter.isModalSuspended()
+        ) {
+          this.lastAirPanPoint = { x: ev.canvasPoint.x, y: ev.canvasPoint.y };
+        } else if (this.inputRouter.beginStroke('air')) {
+          this.lastAirPanPoint = null;
+          const resolvedTool =
+            ev.toolOverride ?? (this.toolProperties.tool === 'eraser' ? 'eraser' : 'brush');
+          const resolvedSize =
+            ev.toolOverride === 'eraser'
+              ? Math.max(this.toolProperties.size, 36)
+              : this.toolProperties.size;
+
           this.activeStrokeBuilder = new StrokeBuilder({
             id: createOperationId('air-stroke'),
-            tool: strokeTool,
+            tool: resolvedTool,
             style: {
               color: this.toolProperties.color,
-              size: this.toolProperties.size,
-              opacity: this.toolProperties.opacity,
+              size: resolvedSize,
+              opacity: resolvedTool === 'eraser' ? 1 : this.toolProperties.opacity,
             },
             initialPoint: {
               x: ev.canvasPoint.x,
@@ -401,7 +490,12 @@ export class ApplicationController {
           });
         }
       } else if (ev.type === 'stroke-move') {
-        if (this.inputRouter.canUpdateStroke('air') && this.activeStrokeBuilder) {
+        if (this.lastAirPanPoint && this.toolProperties.tool === 'hand') {
+          const dx = (ev.canvasPoint.x - this.lastAirPanPoint.x) * this.viewport.zoom;
+          const dy = (ev.canvasPoint.y - this.lastAirPanPoint.y) * this.viewport.zoom;
+          this.viewport = panViewportBy(this.viewport, dx, dy);
+          this.lastAirPanPoint = { x: ev.canvasPoint.x, y: ev.canvasPoint.y };
+        } else if (this.inputRouter.canUpdateStroke('air') && this.activeStrokeBuilder) {
           this.activeStrokeBuilder.addPoint({
             x: ev.canvasPoint.x,
             y: ev.canvasPoint.y,
@@ -409,13 +503,23 @@ export class ApplicationController {
           });
         }
       } else if (ev.type === 'stroke-end') {
+        this.lastAirPanPoint = null;
         if (this.inputRouter.endStroke('air')) {
           this.commitActiveStroke();
         }
+      } else if (ev.type === 'save-gesture') {
+        triggeredSaveTarget = ev.target;
       }
     }
 
     this.emit();
+
+    if (triggeredSaveTarget !== null && !this.inputRouter.isModalSuspended()) {
+      for (const listener of this.saveGestureListeners) {
+        listener(triggeredSaveTarget);
+      }
+    }
+
     return result;
   }
 
@@ -433,6 +537,7 @@ export class ApplicationController {
 
   private cancelActiveStroke(): void {
     this.inputRouter.forceReleaseAll();
+    this.lastAirPanPoint = null;
     if (this.activeStrokeBuilder) {
       this.commitActiveStroke();
     }
