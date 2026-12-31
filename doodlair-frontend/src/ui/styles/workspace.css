@@ -480,9 +480,9 @@
 
 .air-select-dock {
   position: absolute;
-  top: 14px;
+  top: 38%;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%);
   display: flex;
   align-items: center;
   gap: 10px;
