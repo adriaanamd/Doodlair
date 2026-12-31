@@ -54,6 +54,12 @@ export class LatestFrameScheduler<TFrame> {
     }
   }
 
+  /** Re-arm after dispose(); adapters are reused across React StrictMode remounts. */
+  reset(): void {
+    this.disposed = false;
+    this.pending = null;
+  }
+
   isBusy(): boolean {
     return this.processing;
   }

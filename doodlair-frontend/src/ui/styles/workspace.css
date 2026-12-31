@@ -449,6 +449,22 @@
   font-size: 13px;
 }
 
+.camera-device-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.camera-device-option[aria-pressed='true'] {
+  border-color: var(--accent-primary);
+  background: var(--accent-soft);
+  color: var(--text-primary);
+}
+
+.camera-device-refresh {
+  margin-left: auto;
+}
+
 .toast-banner {
   position: fixed;
   bottom: 40px;

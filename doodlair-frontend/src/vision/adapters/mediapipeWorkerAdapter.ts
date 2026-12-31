@@ -7,7 +7,10 @@ import type {
   VisionTrackerAdapter,
 } from '../types.js';
 import { LatestFrameScheduler } from './latestFrameScheduler.js';
-import type { WorkerInboundMessage, WorkerOutboundMessage } from '../workers/handLandmarker.worker.js';
+import type {
+  WorkerInboundMessage,
+  WorkerOutboundMessage,
+} from '../workers/handLandmarker.worker.js';
 
 interface QueuedFrame {
   readonly source: HTMLVideoElement | ImageBitmap;
@@ -28,6 +31,10 @@ export class MediaPipeWorkerAdapter implements VisionTrackerAdapter {
   private lastInferenceMs = 0;
   private lastDispatchedAt = 0;
   private lastVideoTime = -1;
+  private captureCanvas: OffscreenCanvas | null = null;
+  private captureCtx: OffscreenCanvasRenderingContext2D | null = null;
+  private forceCpu = false;
+  private activeDelegate: 'GPU' | 'CPU' = 'CPU';
 
   private readonly resultListeners = new Set<VisionResultListener>();
   private readonly errorListeners = new Set<VisionErrorListener>();
@@ -43,14 +50,22 @@ export class MediaPipeWorkerAdapter implements VisionTrackerAdapter {
 
   constructor(options?: { wasmBasePath?: string; modelAssetPath?: string }) {
     const baseHref =
-      typeof window !== 'undefined' && window.location?.href ? window.location.href : 'http://localhost/';
+      typeof window !== 'undefined' && window.location?.href
+        ? window.location.href
+        : 'http://localhost/';
     this.wasmBasePath =
       options?.wasmBasePath ?? new URL('mediapipe/wasm', baseHref).href.replace(/\/$/, '');
     this.modelAssetPath =
       options?.modelAssetPath ?? new URL('mediapipe/models/hand_landmarker.task', baseHref).href;
 
     this.scheduler = new LatestFrameScheduler<QueuedFrame>({
-      processor: async (queued) => this.processInWorker(queued),
+      processor: async (queued) => {
+        try {
+          await this.processInWorker(queued);
+        } catch (err) {
+          console.error('[doodlair] processInWorker failed', err);
+        }
+      },
       onDrop: (dropped) => {
         if (typeof ImageBitmap !== 'undefined' && dropped.source instanceof ImageBitmap) {
           dropped.source.close();
@@ -72,16 +87,16 @@ export class MediaPipeWorkerAdapter implements VisionTrackerAdapter {
 
   async initialize(): Promise<void> {
     if (this.status === 'ready') return;
+    this.scheduler.reset();
     if (typeof Worker === 'undefined') {
       this.status = 'error';
       throw new Error('Web Workers are unavailable in this environment.');
     }
 
     this.status = 'initializing';
-    const worker = new Worker(
-      new URL('../workers/handLandmarker.worker.ts', import.meta.url),
-      { type: 'module' },
-    );
+    const worker = new Worker(new URL('../workers/handLandmarker.worker.ts', import.meta.url), {
+      type: 'module',
+    });
     this.worker = worker;
 
     await new Promise<void>((resolve, reject) => {
@@ -91,6 +106,7 @@ export class MediaPipeWorkerAdapter implements VisionTrackerAdapter {
           worker.removeEventListener('message', handleInitMsg);
           worker.addEventListener('message', this.handleWorkerMessage);
           worker.addEventListener('error', this.handleWorkerError);
+          this.activeDelegate = msg.delegate;
           this.status = 'ready';
           resolve();
         } else if (msg.type === 'error') {
@@ -110,9 +126,29 @@ export class MediaPipeWorkerAdapter implements VisionTrackerAdapter {
         type: 'init',
         wasmBasePath: this.wasmBasePath,
         modelAssetPath: this.modelAssetPath,
+        delegate: this.forceCpu ? 'CPU' : 'auto',
       };
       worker.postMessage(initPayload);
     });
+  }
+
+  /**
+   * A GPU delegate can load fine yet never answer detectForVideo inside a worker.
+   * Rebuild the worker with the CPU delegate so tracking still works.
+   */
+  private async fallbackToCpu(reason: string): Promise<void> {
+    console.warn('[doodlair] GPU delegate unusable (' + reason + '), restarting worker on CPU');
+    this.forceCpu = true;
+    this.pendingResolve = null;
+    this.pendingReject = null;
+    if (this.worker) {
+      this.worker.removeEventListener('message', this.handleWorkerMessage);
+      this.worker.removeEventListener('error', this.handleWorkerError);
+      this.worker.terminate();
+      this.worker = null;
+    }
+    this.status = 'idle';
+    await this.initialize();
   }
 
   private handleWorkerMessage = (event: MessageEvent<WorkerOutboundMessage>): void => {
@@ -168,6 +204,36 @@ export class MediaPipeWorkerAdapter implements VisionTrackerAdapter {
     this.scheduler.enqueue({ source, timestampMs, sessionToken });
   }
 
+  /**
+   * Capture the current video frame via a canvas. This is more dependable for live camera
+   * streams than createImageBitmap(video, { resize... }), which can stall on some drivers.
+   */
+  private async captureVideoBitmap(video: HTMLVideoElement): Promise<ImageBitmap> {
+    const sw = video.videoWidth;
+    const sh = video.videoHeight;
+    if (sw <= 0 || sh <= 0) {
+      return createImageBitmap(video);
+    }
+    const scale = Math.min(1, 640 / sw, 480 / sh);
+    const w = Math.max(1, Math.round(sw * scale));
+    const h = Math.max(1, Math.round(sh * scale));
+    if (typeof OffscreenCanvas !== 'undefined') {
+      if (
+        !this.captureCanvas ||
+        this.captureCanvas.width !== w ||
+        this.captureCanvas.height !== h
+      ) {
+        this.captureCanvas = new OffscreenCanvas(w, h);
+        this.captureCtx = this.captureCanvas.getContext('2d');
+      }
+      if (this.captureCtx) {
+        this.captureCtx.drawImage(video, 0, 0, w, h);
+        return this.captureCanvas.transferToImageBitmap();
+      }
+    }
+    return createImageBitmap(video);
+  }
+
   private async processInWorker(queued: QueuedFrame): Promise<void> {
     if (!this.worker || this.status !== 'ready') return;
 
@@ -175,31 +241,42 @@ export class MediaPipeWorkerAdapter implements VisionTrackerAdapter {
     if (typeof ImageBitmap !== 'undefined' && queued.source instanceof ImageBitmap) {
       bitmap = queued.source;
     } else {
-      // Downscale to 320x240 for ~4x faster MediaPipe inference with identical normalized coordinates
-      try {
-        bitmap = await createImageBitmap(queued.source, {
-          resizeWidth: 320,
-          resizeHeight: 240,
-          resizeQuality: 'low',
-        });
-      } catch {
-        bitmap = await createImageBitmap(queued.source);
-      }
+      bitmap = await this.captureVideoBitmap(queued.source as HTMLVideoElement);
     }
-
-    const result = await new Promise<{ frame: HandLandmarkFrame; inferenceMs: number }>(
-      (resolve, reject) => {
-        this.pendingResolve = (frame, inferenceMs) => resolve({ frame, inferenceMs });
-        this.pendingReject = reject;
-        const msg: WorkerInboundMessage = {
-          type: 'frame',
-          bitmap,
-          timestampMs: queued.timestampMs,
-          sessionToken: queued.sessionToken,
-        };
-        this.worker?.postMessage(msg, [bitmap]);
-      },
-    );
+    const gpuWatch = this.activeDelegate === 'GPU';
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let result: { frame: HandLandmarkFrame; inferenceMs: number };
+    try {
+      const inference = new Promise<{ frame: HandLandmarkFrame; inferenceMs: number }>(
+        (resolve, reject) => {
+          this.pendingResolve = (frame, inferenceMs) => resolve({ frame, inferenceMs });
+          this.pendingReject = reject;
+          const msg: WorkerInboundMessage = {
+            type: 'frame',
+            bitmap,
+            timestampMs: queued.timestampMs,
+            sessionToken: queued.sessionToken,
+          };
+          this.worker?.postMessage(msg, [bitmap]);
+        },
+      );
+      if (gpuWatch) {
+        const watchdog = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('GPU_STALL')), 6000);
+        });
+        result = await Promise.race([inference, watchdog]);
+      } else {
+        result = await inference;
+      }
+    } catch (err) {
+      if (gpuWatch && !this.forceCpu) {
+        await this.fallbackToCpu(err instanceof Error ? err.message : 'unknown');
+        return;
+      }
+      throw err;
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
 
     this.lastInferenceMs = result.inferenceMs;
     if (this.adaptiveRateEnabled) {
